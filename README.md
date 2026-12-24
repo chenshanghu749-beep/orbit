@@ -18,9 +18,9 @@
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-22252a?logo=apple&amp;logoColor=white">
 </p>
 <p align="center">
-  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.7.0/Orbit-0.7.0-arm64.dmg"><strong>下载 Orbit v0.7.0 · Apple 芯片</strong></a>
+  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.0/Orbit-0.8.0-arm64.dmg"><strong>下载 Orbit v0.8.0 · Apple 芯片</strong></a>
   · <a href="https://github.com/chenshanghu749-beep/orbit/releases/latest">最新版本</a>
-  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.7.0/SHA256SUMS.txt">SHA-256</a>
+  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.0/SHA256SUMS.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@
 
 适用于配备 **Apple 芯片** 的 Mac，需 **macOS 14 或更高版本**。应用界面以简体中文为主，菜单栏使用英文状态词。
 
-1. 下载 [Orbit-0.7.0-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.7.0/Orbit-0.7.0-arm64.dmg)。如需校验，将 [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.7.0/SHA256SUMS.txt) 放在同一目录，再在该目录运行 `shasum -a 256 -c SHA256SUMS.txt`。
+1. 下载 [Orbit-0.8.0-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.0/Orbit-0.8.0-arm64.dmg)。如需校验，将 [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.0/SHA256SUMS.txt) 放在同一目录，再在该目录运行 `shasum -a 256 -c SHA256SUMS.txt`。
 2. 退出正在运行的 Orbit 或 Agent Pulse Next。打开 DMG，将 **Orbit.app** 拖到 **Applications（应用程序）**。
 3. 从「应用程序」启动 Orbit，点击菜单栏的蓝色卫星图标。要查看套餐额度，请先在这台 Mac 上登录相应的 CLI。
 
@@ -70,6 +70,10 @@
 黑白风车和齿轮用转速区分状态。关闭「图标动画」或开启 macOS「减弱动态效果」即可暂停动画。
 
 ### 读懂额度
+
+<p align="center">
+  <img src="docs/assets/quota-time.png" width="460" alt="左侧显示额度周期，右侧原位显示距重置的时间，单行和双行的百分比位置保持不变">
+</p>
 
 Codex、Antigravity、Grok Build 和已开启查询的 Cursor 各占一行。百分比表示**剩余**额度。提供商同时返回 5 小时和每周限额时，面板并排显示两个时间窗。将指针移到时间窗上可查看重置时间。「可重置」是剩余手动重置次数，0 表示已用完，横线表示 CLI 未提供数据。
 

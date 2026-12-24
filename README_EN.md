@@ -18,9 +18,9 @@
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-22252a?logo=apple&amp;logoColor=white">
 </p>
 <p align="center">
-  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.7.0/Orbit-0.7.0-arm64.dmg"><strong>Download Orbit v0.7.0 · Apple silicon</strong></a>
+  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.0/Orbit-0.8.0-arm64.dmg"><strong>Download Orbit v0.8.0 · Apple silicon</strong></a>
   · <a href="https://github.com/chenshanghu749-beep/orbit/releases/latest">Latest release</a>
-  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.7.0/SHA256SUMS.txt">SHA-256</a>
+  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.0/SHA256SUMS.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@
 
 Requires **macOS 14 or later** on a Mac with **Apple silicon**. The app uses Simplified Chinese, with English status labels in the menu bar.
 
-1. Download [Orbit-0.7.0-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.7.0/Orbit-0.7.0-arm64.dmg). To check the download, save [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.7.0/SHA256SUMS.txt) beside the DMG and run `shasum -a 256 -c SHA256SUMS.txt` in that folder.
+1. Download [Orbit-0.8.0-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.0/Orbit-0.8.0-arm64.dmg). To check the download, save [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.0/SHA256SUMS.txt) beside the DMG and run `shasum -a 256 -c SHA256SUMS.txt` in that folder.
 2. Quit Orbit or Agent Pulse Next if it’s running. Open the DMG and drag **Orbit.app** to **Applications**.
 3. Launch Orbit from Applications. Click the blue ring in the menu bar. For plan quotas, sign in to the relevant CLI on this Mac.
 
@@ -68,6 +68,10 @@ Requires **macOS 14 or later** on a Mac with **Apple silicon**. The app uses Sim
 | `Load` | Orbit is reading its first samples | — |
 
 ### Reading quotas
+
+<p align="center">
+  <img src="docs/assets/quota-time.png" width="460" alt="Quota period on the left and time until reset on the right, with single and stacked quotas">
+</p>
 
 Install and sign in to the relevant CLI on this Mac. Under **剩余额度**, each row shows a provider’s **remaining** quota, with five-hour and weekly limits side by side when available. Hover over a window for the exact reset time. **可重置** shows the number of manual resets left. A zero means you’ve used them all. A dash means the CLI didn’t report a value.
 
