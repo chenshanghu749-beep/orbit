@@ -88,6 +88,10 @@ struct AllowanceChecks {
     }
 
     static func subprocesses() async throws {
+        // Fail the suite even if the cancelled task never returns from cleanup.
+        let watchdog = DispatchWorkItem { fatalError("额度查询子进程清理超时") }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 6, execute: watchdog)
+        defer { watchdog.cancel() }
         let script = #"read -r message; printf '{"id":1}\n{"method":"test"}\n{"id":2}\n'"#
         let response = try await AllowanceProbe.run("sh", ["-c", script], rpc: "test\n", timeout: .seconds(2))
         precondition(String(decoding: response, as: UTF8.self) == #"{"id":2}"#)
@@ -101,10 +105,13 @@ struct AllowanceChecks {
         }
         let pending = Task { try await AllowanceProbe.run("sleep", ["10"]) }
         try await Task.sleep(for: .milliseconds(100))
+        let cancelled = ContinuousClock.now
         pending.cancel()
         do {
             _ = try await pending.value
             preconditionFailure("取消未生效")
-        } catch is CancellationError {}
+        } catch is CancellationError {
+            precondition(cancelled.duration(to: .now) < .seconds(2))
+        }
     }
 }

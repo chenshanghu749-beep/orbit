@@ -237,8 +237,11 @@ enum AllowanceProbe {
         let target = getpgid(pid) == pid ? -pid : pid
         for signal in [SIGTERM, SIGKILL] {
             for _ in 0..<10 where process.isRunning { usleep(10_000) }
-            if process.isRunning { kill(target, signal) }
+            guard process.isRunning else { return }
+            kill(target, signal)
         }
-        process.waitUntilExit()
+        // waitUntilExit can stall a cancelled task's run loop even after the
+        // child exits. Give Foundation a bounded interval to observe SIGKILL.
+        for _ in 0..<10 where process.isRunning { usleep(10_000) }
     }
 }
