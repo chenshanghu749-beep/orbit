@@ -18,9 +18,9 @@
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-22252a?logo=apple&amp;logoColor=white">
 </p>
 <p align="center">
-  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.0/Orbit-0.8.0-arm64.dmg"><strong>Download Orbit v0.8.0 · Apple silicon</strong></a>
+  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.1/Orbit-0.8.1-arm64.dmg"><strong>Download Orbit v0.8.1 · Apple silicon</strong></a>
   · <a href="https://github.com/chenshanghu749-beep/orbit/releases/latest">Latest release</a>
-  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.0/SHA256SUMS.txt">SHA-256</a>
+  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.1/SHA256SUMS.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@
 
 Requires **macOS 14 or later** on a Mac with **Apple silicon**. The app uses Simplified Chinese, with English status labels in the menu bar.
 
-1. Download [Orbit-0.8.0-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.0/Orbit-0.8.0-arm64.dmg). To check the download, save [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.0/SHA256SUMS.txt) beside the DMG and run `shasum -a 256 -c SHA256SUMS.txt` in that folder.
+1. Download [Orbit-0.8.1-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.1/Orbit-0.8.1-arm64.dmg). To check the download, save [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.1/SHA256SUMS.txt) beside the DMG and run `shasum -a 256 -c SHA256SUMS.txt` in that folder.
 2. Quit Orbit or Agent Pulse Next if it’s running. Open the DMG and drag **Orbit.app** to **Applications**.
 3. Launch Orbit from Applications. Click the blue ring in the menu bar. For plan quotas, sign in to the relevant CLI on this Mac.
 
@@ -53,7 +53,7 @@ Requires **macOS 14 or later** on a Mac with **Apple silicon**. The app uses Sim
 - **Click the menu bar icon** to see today’s token count and the last seven days of usage. Hover over the chart to read a daily total. The rightmost point is today.
 - **Click the status row** to open **Agent 活动** (Agent activity). View status, tokens, and available quotas for 12 agents. Waiting sessions appear first.
 - **Right-click the icon** to open **显示设置** (Display settings). Under **菜单栏内容**, choose status text (**状态文案**), rotating quotas (**额度轮播**), or both (**同时展示**). Providers rotate every 3, 5, 10, or 15 seconds without changing the item’s width.
-- **Choose the time label** next to the percentage. **额度周期** (default) shows the quota period, such as `7d 75%`. **重置时间** shows the time until reset in the same space, such as `3d 75%`. Under a day, Orbit shows hours. Under an hour, it shows `<1h`. A dash means the reset time is missing or has passed.
+- **Choose the time label** next to the percentage. **额度周期** (default) shows the quota period, such as `7d 75%`. **重置时间** shows the time until reset in the same space, such as `3d 75%`. Orbit shows hours (e.g. `5h`) under a day and minutes (e.g. `45m`) under an hour. The last minute shows `1m`. A dash means the reset time is missing or has passed.
 - **Choose one of ten icons** under **状态图标**. The default is **卫星** (Satellite). Turn off **图标动画** or enable Reduce Motion in macOS to pause animations. Under **面板外观**, choose the system appearance, light mode, or dark mode.
 
 <p align="center">
@@ -70,7 +70,7 @@ Requires **macOS 14 or later** on a Mac with **Apple silicon**. The app uses Sim
 ### Reading quotas
 
 <p align="center">
-  <img src="docs/assets/quota-time.png" width="460" alt="Quota period on the left and time until reset on the right, with single and stacked quotas">
+  <img src="docs/assets/quota-time.png" width="460" alt="Quota periods on the left. Reset times on the right show 45m for a single quota and 59m and 3d for two quotas.">
 </p>
 
 Install and sign in to the relevant CLI on this Mac. Under **剩余额度**, each row shows a provider’s **remaining** quota, with five-hour and weekly limits side by side when available. Hover over a window for the exact reset time. **可重置** shows the number of manual resets left. A zero means you’ve used them all. A dash means the CLI didn’t report a value.

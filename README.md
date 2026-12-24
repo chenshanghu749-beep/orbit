@@ -18,9 +18,9 @@
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-22252a?logo=apple&amp;logoColor=white">
 </p>
 <p align="center">
-  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.0/Orbit-0.8.0-arm64.dmg"><strong>下载 Orbit v0.8.0 · Apple 芯片</strong></a>
+  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.1/Orbit-0.8.1-arm64.dmg"><strong>下载 Orbit v0.8.1 · Apple 芯片</strong></a>
   · <a href="https://github.com/chenshanghu749-beep/orbit/releases/latest">最新版本</a>
-  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.0/SHA256SUMS.txt">SHA-256</a>
+  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.1/SHA256SUMS.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@
 
 适用于配备 **Apple 芯片** 的 Mac，需 **macOS 14 或更高版本**。应用界面以简体中文为主，菜单栏使用英文状态词。
 
-1. 下载 [Orbit-0.8.0-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.0/Orbit-0.8.0-arm64.dmg)。如需校验，将 [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.0/SHA256SUMS.txt) 放在同一目录，再在该目录运行 `shasum -a 256 -c SHA256SUMS.txt`。
+1. 下载 [Orbit-0.8.1-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.1/Orbit-0.8.1-arm64.dmg)。如需校验，将 [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.1/SHA256SUMS.txt) 放在同一目录，再在该目录运行 `shasum -a 256 -c SHA256SUMS.txt`。
 2. 退出正在运行的 Orbit 或 Agent Pulse Next。打开 DMG，将 **Orbit.app** 拖到 **Applications（应用程序）**。
 3. 从「应用程序」启动 Orbit，点击菜单栏的蓝色卫星图标。要查看套餐额度，请先在这台 Mac 上登录相应的 CLI。
 
@@ -53,7 +53,7 @@
 - **左键点菜单栏图标**，查看今日 Token、近 7 天趋势和剩余额度。将指针移到曲线上可查看每天的用量，最右侧是今天。
 - **点状态行**，查看 12 种 Agent 的状态、今日用量及可用额度。等待处理的会话优先显示。
 - **右键点菜单栏图标**，打开「显示设置」。可以只看状态、只看额度轮播，或同时展示。轮播间隔可选 3、5、10、15 秒，切换提供商时宽度固定。
-- **切换额度时间**。默认「额度周期」显示 `7d 75%`。选择「重置时间」后，同一位置显示 `3d 75%`，表示还有 3 天重置。不到一天显示小时，不到一小时显示 `<1h`，重置时间未知或已过期时显示 `—`。
+- **切换额度时间**。默认「额度周期」显示 `7d 75%`。选择「重置时间」后，同一位置显示 `3d 75%`，表示还有 3 天重置。不到一天显示小时（如 `5h`），不到一小时显示分钟（如 `45m`），最后一分钟显示 `1m`。重置时间未知或已过期时显示 `—`。
 - **选择状态图标**，可在卫星、红绿灯、灯泡、风车、齿轮、圆环、轨道、终端、脉冲和火箭之间切换。面板可跟随系统，或固定为浅色或深色。
 
 <p align="center">
@@ -72,7 +72,7 @@
 ### 读懂额度
 
 <p align="center">
-  <img src="docs/assets/quota-time.png" width="460" alt="左侧显示额度周期，右侧原位显示距重置的时间，单行和双行的百分比位置保持不变">
+  <img src="docs/assets/quota-time.png" width="460" alt="左侧显示额度周期，右侧显示距重置的时间，单行示例为 45m，双行示例为 59m 和 3d">
 </p>
 
 Codex、Antigravity、Grok Build 和已开启查询的 Cursor 各占一行。百分比表示**剩余**额度。提供商同时返回 5 小时和每周限额时，面板并排显示两个时间窗。将指针移到时间窗上可查看重置时间。「可重置」是剩余手动重置次数，0 表示已用完，横线表示 CLI 未提供数据。

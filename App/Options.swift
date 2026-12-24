@@ -250,8 +250,9 @@ extension Allowance {
     /// Report full 24-hour periods, independent of local midnight and DST.
     func menuResetText(at now: Date) -> String {
         guard let remaining = renews?.timeIntervalSince(now), remaining > 0,
-              let hours = Int(exactly: (remaining / 3600).rounded(.down)) else { return "—" }
-        if hours == 0 { return "<1h" }
+              let minutes = Int(exactly: (remaining / 60).rounded(.down)) else { return "—" }
+        if minutes < 60 { return "\(max(1, minutes))m" }
+        let hours = minutes / 60
         return hours >= 24 ? "\(hours / 24)d" : "\(hours)h"
     }
 }

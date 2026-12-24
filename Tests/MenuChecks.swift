@@ -81,7 +81,8 @@ struct MenuChecks {
 
     private static func checkResetTime(work: Workload, codex: Budget, weekly: Budget) {
         let cases: [(TimeInterval?, String)] = [
-            (nil, "—"), (-1, "—"), (0, "—"), (1, "<1h"), (3599, "<1h"), (3600, "1h"),
+            (nil, "—"), (-1, "—"), (0, "—"), (1, "1m"), (59, "1m"), (60, "1m"),
+            (119, "1m"), (120, "2m"), (2700, "45m"), (3599, "59m"), (3600, "1h"),
             (86399, "23h"), (86400, "1d"), (172799, "1d"), (172800, "2d"), (30 * 86400, "30d")
         ]
         for (seconds, expected) in cases {
@@ -90,6 +91,8 @@ struct MenuChecks {
         }
         precondition(codex.shortText == "Codex  5h 82%  7d 75%  ↻ 4")
         precondition(codex.shortText(resetTimesAt: now) == "Codex  2h 82%  3d 75%  ↻ 4")
+        let underHour = now.addingTimeInterval(3601)
+        precondition(codex.shortText(resetTimesAt: underHour) == "Codex  59m 82%  2d 75%  ↻ 4")
 
         // Compare against ordinary period labels with the expected text. Every pixel,
         // including both percentages and the space around them, must match.
@@ -114,9 +117,11 @@ struct MenuChecks {
             }
         }
         check(weekly, at: now, minutes: [23 * 60])
+        check(weekly, at: now.addingTimeInterval(86399 - 2700), minutes: [45])
         check(codex, at: now, minutes: [2 * 60, 3 * 1440])
         // One second later both countdowns cross a boundary independently.
         check(codex, at: now.addingTimeInterval(1), minutes: [60, 2 * 1440])
+        check(codex, at: underHour, minutes: [59, 2 * 1440])
     }
 
     private static func button() -> NSStatusBarButton {
