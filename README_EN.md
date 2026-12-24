@@ -18,9 +18,9 @@
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-22252a?logo=apple&amp;logoColor=white">
 </p>
 <p align="center">
-  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.1/Orbit-0.8.1-arm64.dmg"><strong>Download Orbit v0.8.1 · Apple silicon</strong></a>
+  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.2/Orbit-0.8.2-arm64.dmg"><strong>Download Orbit v0.8.2 · Apple silicon</strong></a>
   · <a href="https://github.com/chenshanghu749-beep/orbit/releases/latest">Latest release</a>
-  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.1/SHA256SUMS.txt">SHA-256</a>
+  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.2/SHA256SUMS.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@
   &nbsp;
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/activity-dark.png">
-    <img src="docs/assets/activity-light.png" width="47%" alt="Activity for 12 agents, with status, tokens, and remaining quotas">
+    <img src="docs/assets/activity-light.png" width="47%" alt="Agent activity with 11 rows of status, daily tokens, and remaining quotas">
   </picture>
 </p>
 <p align="center">
@@ -42,7 +42,7 @@
 
 Requires **macOS 14 or later** on a Mac with **Apple silicon**. The app uses Simplified Chinese, with English status labels in the menu bar.
 
-1. Download [Orbit-0.8.1-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.1/Orbit-0.8.1-arm64.dmg). To check the download, save [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.1/SHA256SUMS.txt) beside the DMG and run `shasum -a 256 -c SHA256SUMS.txt` in that folder.
+1. Download [Orbit-0.8.2-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.2/Orbit-0.8.2-arm64.dmg). To check the download, save [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.2/SHA256SUMS.txt) beside the DMG and run `shasum -a 256 -c SHA256SUMS.txt` in that folder.
 2. Quit Orbit or Agent Pulse Next if it’s running. Open the DMG and drag **Orbit.app** to **Applications**.
 3. Launch Orbit from Applications. Click the blue ring in the menu bar. For plan quotas, sign in to the relevant CLI on this Mac.
 
@@ -51,7 +51,7 @@ Requires **macOS 14 or later** on a Mac with **Apple silicon**. The app uses Sim
 ## Using Orbit
 
 - **Click the menu bar icon** to see today’s token count and the last seven days of usage. Hover over the chart to read a daily total. The rightmost point is today.
-- **Click the status row** to open **Agent 活动** (Agent activity). View status, tokens, and available quotas for 12 agents. Waiting sessions appear first.
+- **Click the status row** to open **Agent 活动** (Agent activity). Its 11 rows show status, daily tokens, and available quotas, with waiting sessions first. Cursor and Grok Build share one row with the Cursor icon and the **Grok Build** name.
 - **Right-click the icon** to open **显示设置** (Display settings). Under **菜单栏内容**, choose status text (**状态文案**), rotating quotas (**额度轮播**), or both (**同时展示**). Providers rotate every 3, 5, 10, or 15 seconds without changing the item’s width.
 - **Choose the time label** next to the percentage. **额度周期** (default) shows the quota period, such as `7d 75%`. **重置时间** shows the time until reset in the same space, such as `3d 75%`. Orbit shows hours (e.g. `5h`) under a day and minutes (e.g. `45m`) under an hour. The last minute shows `1m`. A dash means the reset time is missing or has passed.
 - **Choose one of ten icons** under **状态图标**. The default is **卫星** (Satellite). Turn off **图标动画** or enable Reduce Motion in macOS to pause animations. Under **面板外观**, choose the system appearance, light mode, or dark mode.
@@ -75,7 +75,7 @@ Requires **macOS 14 or later** on a Mac with **Apple silicon**. The app uses Sim
 
 Install and sign in to the relevant CLI on this Mac. Under **剩余额度**, each row shows a provider’s **remaining** quota, with five-hour and weekly limits side by side when available. Hover over a window for the exact reset time. **可重置** shows the number of manual resets left. A zero means you’ve used them all. A dash means the CLI didn’t report a value.
 
-**Cursor** activity detection works locally. To see plan quota and today's tokens, sign in with `cursor-agent login`, open **Agent 活动** (Agent activity), and turn on **联网查询 Cursor 用量** at the bottom. A desktop sign-in alone is insufficient. If the CLI login expires, sign in again and click refresh in the main panel.
+The **Grok Build** row combines activity and daily tokens from Cursor and Grok Build but displays only one quota. Orbit automatically queries the Cursor CLI account online for plan quota and daily usage. If no quota is available and `grok` is installed, Orbit checks the Grok CLI instead. To use your Cursor account, run `cursor-agent login` in Terminal and click refresh in the main panel. A desktop sign-in alone is insufficient.
 
 ### Desktop widgets
 
@@ -124,11 +124,11 @@ Orbit can miss brief requests or changes in CLI output formats. Check your provi
 
 | Agent | Activity and token data |
 | --- | --- |
-| Codex | Checks local sessions about every three seconds. After 15 minutes without activity, the session appears idle. Counts unique `token_count` events from active and archived sessions, skipping replayed events from forks. Orca and T3 Code appear only when session metadata identifies them. |
-| Antigravity CLI | Checks `agy` processes, session locks, and `conversation_summaries.db` about every 750 ms. Generation metadata under `~/.gemini/antigravity-cli/conversations` supplies input, output, cache reads, and cache writes. Output already includes thinking tokens. |
+| Codex | Checks local sessions about every three seconds. After 15 minutes without activity, the session appears idle. Counts unique `token_count` events from active and archived sessions, skipping replayed events from forks. The main panel shows Orca (including `orca_desktop`) or T3 Code only when Codex alone is active and session metadata identifies the client. |
+| Antigravity CLI | Every 750 ms, checks session locks for the CLI or open conversation databases for T3 Code ACP against the corresponding `conversation_summaries.db`. Reads generation metadata in `conversations` under `~/.gemini/antigravity-cli` and `~/.t3/userdata/providers/antigravity/<hash>/antigravity-acp`. Deduplicates by message ID and counts input, output, cache reads, and cache writes. Output includes thinking tokens. |
 | Grok Build | Reads `events.jsonl` and `updates.jsonl` under `~/.grok/sessions`. Without fresh events, running status expires after two minutes and waiting status after 15 minutes. Orbit marks context-based estimates with **≈**. They can decrease after context compaction. |
 | Claude Code and Gemini CLI | Reads local session records and tool events. Repeated Claude message updates count once. Gemini supports JSON and JSONL. |
-| OpenCode and Hermes | Reads local SQLite databases. OpenCode records usage per message. Hermes assigns usage to the last activity for each model in a session, which can shift counts across midnight. |
+| OpenCode and Hermes | Reads local SQLite databases. OpenCode tracks session, message, and tool state for clients including T3 Code and deduplicates usage by message ID across legacy and V2 tables. Hermes assigns usage to the last activity for each model in a session, which can shift counts across midnight. |
 | Pi and Oh My Pi | Reads local JSONL events, including model and cache usage, and accounts for branches and duplicate records. |
 | Cursor, GitHub Copilot, and Kiro | Infers activity from local turns, file changes, and commands. Kiro also has a local token table. Copilot tokens and past days of Cursor usage require the optional history file. |
 
@@ -136,10 +136,10 @@ Orbit can miss brief requests or changes in CLI output formats. Check your provi
 
 - **Codex** — Orbit queries `account/rateLimits/read` through `codex app-server --stdio` about once a minute. If that fails, it can display a timestamped session snapshot up to 30 minutes old. Expired windows are dropped. Snapshots cannot supply manual reset counts.
 - **Antigravity** — Only `agy usage --json` supplies quotas. Orbit prefers the Gemini pool and otherwise uses the first valid pool. It never adds pools together. CLI metadata and `agy conversations list` supply activity times.
-- **Cursor** — When enabled, Orbit queries the CLI account's current billing cycle and token totals since local midnight about every three minutes. It uses the reported plan percentage or, if absent, included spend divided by the plan limit. On-demand spending is excluded. Daily input, output, cache read and cache write tokens can still appear when plan data is missing. The larger of the online and historical daily counts is used.
-- **Grok Build** — Orbit tries `grok usage --json`, then the billing query in `grok agent stdio`. As a fallback, it can run the dashboard’s `/usage` command in a separate terminal session inside an already trusted directory. It leaves existing terminals alone, never approves trust prompts, and discards terminal output. If no quota is available, the main panel explains why and the quota carousel and widgets skip Grok.
+- **Cursor** — Orbit automatically queries the CLI account’s current billing cycle and token totals since local midnight. It uses the reported plan percentage or, if absent, included spend divided by the plan limit. On-demand spending is excluded. Daily input, output, cache read and cache write tokens can still appear when plan data is missing. The larger of the online and historical daily counts is used.
+- **Grok Build** — If the Cursor query yields no quota, Orbit tries `grok usage --json`, then the billing query in `grok agent stdio`. As a fallback, it can run the dashboard’s `/usage` command in a separate terminal session inside an already trusted directory. It leaves existing terminals alone, never approves trust prompts, and discards terminal output. If no quota is available, the main panel explains why and the quota carousel and widgets skip Grok.
 
-Grok refreshes roughly every three minutes, every five minutes after errors, or hourly for plan or directory restrictions. Click refresh to retry sooner.
+The Grok Build row refreshes roughly every three minutes when quota is available. After an error, Orbit usually retries in five minutes. Sign-in, subscription, team-managed quota, or trusted directory restrictions can extend that interval to an hour. Click refresh to retry sooner.
 
 Grok parser tests use CLI help and public [CLI output examples](https://github.com/steipete/CodexBar/blob/main/Tests/CodexBarTests/GrokUsageCommandTests.swift) and [ACP response examples](https://github.com/steipete/CodexBar/blob/main/Tests/CodexBarTests/GrokACPUnknownUsageTests.swift).
 
@@ -151,7 +151,7 @@ Days with no records inside the observed range count as zero. Dates outside that
 
 ## Privacy and compatibility
 
-Each CLI handles sign-in. Only when **联网查询 Cursor 用量** is enabled does Orbit read the Cursor CLI access token from macOS Keychain. It uses it only for `GetCurrentPeriodUsage` and `GetAggregatedUsageEvents` at `https://api2.cursor.sh`. Orbit never saves the token, reads the refresh token, or decrypts the desktop login. Turning the switch off stops queries. Changes to Cursor's endpoints may affect availability.
+Each CLI handles sign-in. **Starting in v0.8.2, Orbit queries Cursor usage automatically, regardless of the previous switch setting.** When it detects a Cursor or Grok command, data directory, or activity record, Orbit attempts to read the Cursor CLI access token from macOS Keychain. It uses the token only for `GetCurrentPeriodUsage` and `GetAggregatedUsageEvents` at `https://api2.cursor.sh`. Orbit never saves the token, reads the refresh token, or decrypts the desktop login. Changes to Cursor’s endpoints may affect availability.
 
 Orbit writes the widget snapshot to `~/Library/Application Support/Agent Pulse Next/glance.json` with owner-only permissions (`0600`). It contains the status, icon, quota windows, usage history, model totals, and timestamps. It excludes messages, tool arguments, session titles, and login credentials. The widget extension has read-only access to this directory.
 

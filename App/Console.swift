@@ -10,15 +10,6 @@ final class Console: ObservableObject {
             if let preferences { options.save(to: preferences) }
             if options.face != oldValue.face { publishWidget() }
             if options.automaticUpdates != oldValue.automaticUpdates { scheduleUpdates() }
-            if options.cursorEnabled != oldValue.cursorEnabled {
-                if options.cursorEnabled {
-                    refreshCursor(manual: true)
-                } else {
-                    cursorRequest?.cancel()
-                    cursorRequest = nil
-                    applyCursor(nil, notice: nil)
-                }
-            }
             onChange?(true)
         }
     }
@@ -49,8 +40,6 @@ final class Console: ObservableObject {
     private var request: Task<Void, Never>?
     private var grokRequest: Task<Void, Never>?
     private var grokAfter = Date.distantPast
-    private var cursorRequest: Task<Void, Never>?
-    private var cursorAfter = Date.distantPast
     private var cursorUsage: CursorUsage?
     private var sent: DeskReport?
     private var lastReload: Date?
@@ -138,8 +127,6 @@ final class Console: ObservableObject {
         observer?.cancel()
         polling?.cancel()
         request?.cancel()
-        cursorRequest?.cancel()
-        cursorRequest = nil
         grokRequest?.cancel()
         grokRequest = nil
         observer = nil
@@ -171,6 +158,15 @@ final class Console: ObservableObject {
         agents.merge(await pi) { first, _ in first }
         agents.merge(await tools) { first, _ in first }
         guard !Task.isCancelled, Calendar.current.isDateInToday(date) else { return }
+        // Cursor and Grok Build share one product identity ("Grok Build"). Merge
+        // local Cursor activity into "grok" while keeping daily usage deduplicated.
+        if let cursorReading = agents.removeValue(forKey: "cursor") {
+            var value = agents["grok"] ?? AgentReading()
+            value.signal.active += cursorReading.signal.active
+            value.signal.pending += cursorReading.signal.pending
+            value.signal.latest = [value.signal.latest, cursorReading.signal.latest].compactMap { $0 }.max()
+            agents["grok"] = value
+        }
         if xai.latest != nil {
             var value = agents["grok"] ?? AgentReading()
             value.usage = xai
@@ -187,15 +183,25 @@ final class Console: ObservableObject {
         live["codex"] = UsageSlice(days: reading.activityDays, leaders: reading.leaders, latest: reading.latest, events: reading.events)
         live["antigravity"] = agy
         let all = history.merged(with: live)
+        var perClient = all.perClient
+        if let cursorTokens = perClient.removeValue(forKey: "cursor") {
+            let existing = perClient["grok"] ?? 0
+            perClient["grok"] = existing + min(cursorTokens, Int.max - existing)
+        }
+        var mergedSources = [String]()
+        for source in all.sources {
+            let key = source == "cursor" ? "grok" : source
+            if !mergedSources.contains(key) { mergedSources.append(key) }
+        }
         let work = Workload(running: reading.active, blocked: reading.pending, clients: reading.clients,
                             latest: reading.latest, sampled: true, antigravity: data.work.antigravity,
                             others: agents.mapValues(\.signal))
         let extra = agents.values.compactMap(\.budget).compactMap { $0.valid(at: date) }.sorted { $0.source < $1.source }
         let day = Calendar.current.startOfDay(for: date)
         guard data.work != work || data.sampleDay != day || data.activeDayCount != all.activeDayCount
-                || data.activityDays != all.days || data.leaders != all.leaders || data.sources != all.sources
+                || data.activityDays != all.days || data.leaders != all.leaders || data.sources != mergedSources
                 || data.grokSnapshotModels != all.grokSnapshotModels
-                || data.perClient != all.perClient || data.otherBudgets != extra
+                || data.perClient != perClient || data.otherBudgets != extra
                 || data.estimate != reading.recentBudget || data.agyUsageTime != agy.latest || forceModelReload
         else {
             // An unchanged long-running turn still needs a fresh widget heartbeat.
@@ -209,8 +215,8 @@ final class Console: ObservableObject {
         value.activityDays = all.days
         value.activeDayCount = all.activeDayCount
         value.leaders = all.leaders
-        value.sources = all.sources
-        value.perClient = all.perClient
+        value.sources = mergedSources
+        value.perClient = perClient
         value.grokSnapshotModels = all.grokSnapshotModels
         value.otherBudgets = extra
         value.agyUsageTime = agy.latest
@@ -221,12 +227,10 @@ final class Console: ObservableObject {
     }
 
     func refresh(manual: Bool = true) {
-        refreshCursor(manual: manual)
-        if grokRequest == nil, manual || Date() >= grokAfter,
-           (try? AllowanceProbe.command("grok")) != nil {
+        if grokRequest == nil, manual || Date() >= grokAfter, shouldQueryGrok() {
             grokRequest = Task { [weak self] in
                 await self?.readGrok()
-                self?.grokRequest = nil
+                if !Task.isCancelled { self?.grokRequest = nil }
             }
         }
         guard !refreshing else { return }
@@ -237,66 +241,65 @@ final class Console: ObservableObject {
         }
     }
 
-    private func refreshCursor(manual: Bool) {
-        guard options.cursorEnabled, cursorRequest == nil, manual || Date() >= cursorAfter else { return }
-        if cursorUsage?.budget == nil { data.cursorNotice = "读取中…" }
-        cursorRequest = Task { [weak self] in
-            await self?.readCursor()
-            if !Task.isCancelled { self?.cursorRequest = nil }
+    private func shouldQueryGrok() -> Bool {
+        if cursorUsage != nil || data.work.others["grok"]?.latest != nil { return true }
+        if (try? AllowanceProbe.command("grok")) != nil || (try? AllowanceProbe.command("cursor-agent")) != nil {
+            return true
         }
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        return FileManager.default.fileExists(atPath: home.appending(path: ".cursor").path)
+            || FileManager.default.fileExists(atPath: home.appending(path: ".grok").path)
     }
 
-    private func readCursor() async {
-        let result: CursorUsage?
-        let issue: CursorUsage.Issue?
+    // Query the unified Grok Build / Cursor plan directly: prefer the fast
+    // Cursor CLI API when signed in, and fall back to the grok CLI billing paths.
+    private func readGrok() async {
+        let hadBudget = data.groups.contains { $0.source == "Grok Build" && !$0.limits.isEmpty }
+        if !hadBudget { data.grokQuerying = true }
+        var budget: Budget?
+        var notice: String?
+        var cooldown: TimeInterval = 300
+        var cursorIssue: CursorUsage.Issue?
         do {
-            result = try await CursorUsage.read()
-            issue = result?.budget == nil ? .noPlan : nil
+            let result = try await CursorUsage.read()
+            cursorUsage = result
+            if let found = result.budget {
+                budget = found
+                cooldown = 180
+            } else {
+                cursorIssue = .noPlan
+            }
         } catch {
-            result = nil
-            issue = error as? CursorUsage.Issue ?? .unavailable
+            let issue = error as? CursorUsage.Issue ?? .unavailable
+            cursorIssue = issue
+            if issue == .login { cursorUsage = nil }
         }
         guard !Task.isCancelled else { return }
-        let delay: TimeInterval = issue == .login ? 3600 : (issue == nil ? 180 : 300)
-        cursorAfter = min(Date().addingTimeInterval(delay), result?.budget?.limits.first?.renews ?? .distantFuture)
-        applyCursor(result, notice: issue?.rawValue)
-    }
-
-    private func applyCursor(_ result: CursorUsage?, notice: String?) {
-        cursorUsage = result
-        var value = data
-        value.groups.removeAll { $0.source == "Cursor" }
-        if let budget = result?.budget { value.groups.append(budget) }
-        value.cursorNotice = notice
-        data = value
-        onChange?(false)
-        publishWidget()
-    }
-
-    // Keep the slower billing query off the Codex / Antigravity refresh path.
-    private func readGrok() async {
-        data.grokQuerying = true
-        let budget: Budget?
-        let notice: GrokAllowance.Issue?
-        do {
-            budget = try await GrokAllowance.read()
-            notice = nil
-        } catch {
-            budget = nil
-            notice = error as? GrokAllowance.Issue ?? .unavailable
+        if budget == nil, (try? AllowanceProbe.command("grok")) != nil {
+            do {
+                budget = try await GrokAllowance.read()
+                cooldown = 180
+            } catch {
+                let issue = error as? GrokAllowance.Issue ?? .unavailable
+                notice = issue.rawValue
+                cooldown = switch issue {
+                case .subscription, .team, .noFolder: 3600
+                case .unavailable: 300
+                }
+            }
+        } else if budget == nil {
+            if let cursorIssue {
+                notice = cursorIssue.rawValue
+                cooldown = cursorIssue == .login ? 3600 : 300
+            }
         }
         guard !Task.isCancelled else { return }
         var value = data
         value.grokQuerying = false
         value.groups.removeAll { $0.source == "Grok Build" }
         if let budget { value.groups.append(budget) }
-        value.grokNotice = notice?.rawValue
+        value.grokNotice = budget == nil ? notice : nil
         data = value
-        let cooldown: TimeInterval = switch notice {
-        case .subscription, .team, .noFolder: 3600
-        case .unavailable: 300
-        case nil: 180
-        }
         let reset = budget?.limits.compactMap(\.renews).min() ?? .distantFuture
         grokAfter = min(Date().addingTimeInterval(cooldown), reset)
         onChange?(false)
@@ -342,10 +345,9 @@ final class Console: ObservableObject {
     func inspectOnce() async {
         precondition(preferences == nil)
         await updateSignal()
-        if Options.load(.standard).cursorEnabled { await readCursor() }
+        if shouldQueryGrok() { await readGrok() }
         async let read: Void = sample()
         async let quota: Void = reloadAllowances()
-        if (try? AllowanceProbe.command("grok")) != nil { await readGrok() }
         _ = await (read, quota)
     }
 

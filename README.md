@@ -18,9 +18,9 @@
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-22252a?logo=apple&amp;logoColor=white">
 </p>
 <p align="center">
-  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.1/Orbit-0.8.1-arm64.dmg"><strong>下载 Orbit v0.8.1 · Apple 芯片</strong></a>
+  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.2/Orbit-0.8.2-arm64.dmg"><strong>下载 Orbit v0.8.2 · Apple 芯片</strong></a>
   · <a href="https://github.com/chenshanghu749-beep/orbit/releases/latest">最新版本</a>
-  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.1/SHA256SUMS.txt">SHA-256</a>
+  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.2/SHA256SUMS.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@
   &nbsp;
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/activity-dark.png">
-    <img src="docs/assets/activity-light.png" width="47%" alt="Agent 活动页按状态列出 12 种工具的用量和额度">
+    <img src="docs/assets/activity-light.png" width="47%" alt="Agent 活动页按状态排列 11 行，展示今日用量和剩余额度">
   </picture>
 </p>
 <p align="center">
@@ -42,7 +42,7 @@
 
 适用于配备 **Apple 芯片** 的 Mac，需 **macOS 14 或更高版本**。应用界面以简体中文为主，菜单栏使用英文状态词。
 
-1. 下载 [Orbit-0.8.1-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.1/Orbit-0.8.1-arm64.dmg)。如需校验，将 [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.1/SHA256SUMS.txt) 放在同一目录，再在该目录运行 `shasum -a 256 -c SHA256SUMS.txt`。
+1. 下载 [Orbit-0.8.2-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.2/Orbit-0.8.2-arm64.dmg)。如需校验，将 [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.2/SHA256SUMS.txt) 放在同一目录，再在该目录运行 `shasum -a 256 -c SHA256SUMS.txt`。
 2. 退出正在运行的 Orbit 或 Agent Pulse Next。打开 DMG，将 **Orbit.app** 拖到 **Applications（应用程序）**。
 3. 从「应用程序」启动 Orbit，点击菜单栏的蓝色卫星图标。要查看套餐额度，请先在这台 Mac 上登录相应的 CLI。
 
@@ -51,7 +51,7 @@
 ## 使用 Orbit
 
 - **左键点菜单栏图标**，查看今日 Token、近 7 天趋势和剩余额度。将指针移到曲线上可查看每天的用量，最右侧是今天。
-- **点状态行**，查看 12 种 Agent 的状态、今日用量及可用额度。等待处理的会话优先显示。
+- **点状态行**，查看「Agent 活动」中的 11 行状态、今日用量和可用额度。等待处理的会话优先显示。Cursor 和 Grok Build 共用一行，显示 Cursor 图标和 **Grok Build** 名称。
 - **右键点菜单栏图标**，打开「显示设置」。可以只看状态、只看额度轮播，或同时展示。轮播间隔可选 3、5、10、15 秒，切换提供商时宽度固定。
 - **切换额度时间**。默认「额度周期」显示 `7d 75%`。选择「重置时间」后，同一位置显示 `3d 75%`，表示还有 3 天重置。不到一天显示小时（如 `5h`），不到一小时显示分钟（如 `45m`），最后一分钟显示 `1m`。重置时间未知或已过期时显示 `—`。
 - **选择状态图标**，可在卫星、红绿灯、灯泡、风车、齿轮、圆环、轨道、终端、脉冲和火箭之间切换。面板可跟随系统，或固定为浅色或深色。
@@ -75,9 +75,9 @@
   <img src="docs/assets/quota-time.png" width="460" alt="左侧显示额度周期，右侧显示距重置的时间，单行示例为 45m，双行示例为 59m 和 3d">
 </p>
 
-Codex、Antigravity、Grok Build 和已开启查询的 Cursor 各占一行。百分比表示**剩余**额度。提供商同时返回 5 小时和每周限额时，面板并排显示两个时间窗。将指针移到时间窗上可查看重置时间。「可重置」是剩余手动重置次数，0 表示已用完，横线表示 CLI 未提供数据。
+Codex、Antigravity 和 Grok Build 各占一行。百分比表示**剩余**额度。提供商同时返回 5 小时和每周限额时，面板并排显示两个时间窗。将指针移到时间窗上可查看重置时间。「可重置」是剩余手动重置次数，0 表示已用完，横线表示 CLI 未提供数据。
 
-**Cursor** 默认只检测本地活动。要查看套餐额度和今日 Token，请在终端运行 `cursor-agent login` 登录 Cursor CLI，再点开 Orbit 的「Agent 活动」，开启底部的「联网查询 Cursor 用量」。如果登录已过期，重新登录后点主面板的刷新按钮。仅登录 Cursor 桌面版无法启用这项查询。
+**Grok Build** 行合并显示 Cursor 和 Grok Build 的活动及今日 Token，额度只显示一个来源。Orbit 优先自动联网查询 Cursor CLI 账户的套餐额度和今日用量。如果没有取得额度，且本机安装了 `grok`，Orbit 会改用 Grok CLI 查询额度。要使用 Cursor 账户，请在终端运行 `cursor-agent login`，再点主面板的刷新按钮。仅登录 Cursor 桌面版无法查询。
 
 ### 桌面小组件
 
@@ -129,26 +129,26 @@ Orbit 汇总本地记录。极短的请求、日志格式变化和文件同步�
 
 | 项目 | 来源与边界 |
 | --- | --- |
-| Codex 状态 | 每 3 秒增量检查本地会话文件。15 分钟没有活动视为就绪。仅在会话元数据明确标识时显示 Orca 或 T3 Code。 |
-| Antigravity CLI 状态 | 每 750 毫秒检查当前用户的 agy 进程与活跃会话锁，结合 CLI 的 `conversation_summaries.db` 执行、等待和最近活动字段，过滤额度和历史查询。没有更新的旧会话、过短的请求或 CLI 存储格式变更可能导致漏报。 |
+| Codex 状态 | 每 3 秒增量检查本地会话文件。15 分钟没有活动视为就绪。仅有 Codex 活跃且会话元数据明确标识来源时，主面板会显示 Orca（含 `orca_desktop`）或 T3 Code。 |
+| Antigravity CLI 状态 | 每 750 毫秒检查当前用户的 `agy` 进程。普通 CLI 通过会话锁确认存活，T3 Code 的 ACP 会话通过进程打开的会话数据库确认存活。以对应目录的 `conversation_summaries.db` 判断执行、等待和最近活动，过滤额度和历史查询。 |
 | 历史用量 | 从可选的 `~/Library/Application Support/Token Monitor/daily-history-calendars.json` 只读本时区按日、来源与模型的 Token 汇总。只取 days，避免叠加重复的 liveDays。历史上的其他来源由该文件提供。 |
 | 今日汇总 | 按来源合并。已有历史汇总时以文件更新时间为界，只添加时间较新的逐次用量，若只有会话汇总则与同来源当日计数取较大值。无对应历史时直接使用 CLI 记录。快照写入时间与实际采集时间可能不同，交界处存在短暂误差。 |
 | Codex 用量 | 使用 sessions 和 archived_sessions 的 `token_count` 增量，按会话和事件去重，排除分支会话回放。归档只计用量。 |
-| Antigravity CLI 用量 | 只读 `~/.gemini/antigravity-cli/conversations` 内 CLI 轨迹的生成元数据，统计 input、output、cache read 和 cache write。思考 Token 已包含在输出中。缺失模型标识的用量只进总数。 |
+| Antigravity CLI 用量 | 只读 `~/.gemini/antigravity-cli` 和 `~/.t3/userdata/providers/antigravity/<hash>/antigravity-acp` 下 `conversations` 内的生成元数据，按消息 ID 去重，统计 input、output、cache read 和 cache write。思考 Token 已包含在输出中。缺失模型标识的用量只进总数。 |
 | Grok Build 状态 | 读取本机 `~/.grok/sessions` 的 `events.jsonl` 与 `updates.jsonl`，合并同一轮的状态。支持交互提问和 `-p`、`--single`、`--prompt-file`、`--prompt-json` 等单次运行。等待模型与重试显示 Run，明确要求审批或输入显示 Wait，完成或取消后回到 Idle。无新事件时执行状态最长保留两分钟，等待最长保留十五分钟。约每三秒采样，过短的回合可能只更新最近活动时间。 |
 | Grok Build 用量 | 同一会话仅取一份 `signals.json` 的 `contextTokensUsed` 快照，按最后活动日与主模型归集。与历史汇总重叠时，今天取两者较大值。采用上下文估算时，今日数字和受影响的模型带有 ≈，上下文压缩后可能下降。该值不能还原逐轮账单。 |
-| Grok Build 额度 | 调用 `grok usage --json`，无有效结果时尝试 CLI 的 `grok agent stdio` 账单查询。识别明确提供的周期、已用比例与重置时间。未提供比例时不按预付余额、上下文长度或历史 Token 推算。 |
+| Grok Build 额度 | 未取得 Cursor 套餐额度时，先调用 `grok usage --json`，无有效结果时尝试 CLI 的 `grok agent stdio` 账单查询。识别明确提供的周期、已用比例与重置时间。未提供比例时不按预付余额、上下文长度或历史 Token 推算。 |
 | Grok Build Dashboard | 两个命令都未提供额度时，从 `~/.grok/trusted_folders.toml` 选取已经信任且无本地 `.grok` 的目录，在独立伪终端启动 Dashboard。只在识别出内置命令补全后调用 `/usage`。不接管现有终端，不确认目录信任，不保存终端输出。无可用目录、格式不匹配或超时时回报不可用。 |
 | Claude Code 与 Gemini CLI | 从本地会话中读取调用、工具事件及用量。Claude 同一消息更新只计一次，Gemini 支持 JSON 与 JSONL。超过两分钟未更新的执行标记自动清除。 |
-| OpenCode 与 Hermes | 只读本机 SQLite。OpenCode 按消息，Hermes 按会话下各模型最后使用时间归集，跨日会话可能有日期偏差。 |
+| OpenCode 与 Hermes | 只读本机 SQLite。OpenCode 支持旧表和 V2 表，按消息 ID 去重，通过会话、消息与工具状态识别 T3 Code 等客户端的活动。Hermes 按会话下各模型最后使用时间归集，跨日会话可能有日期偏差。 |
 | Pi 与 Oh My Pi | 从本地 JSONL 提取模型、输入输出及缓存用量，处理分支和重复记录，按事件推断等待或运行。 |
 | Cursor、GitHub Copilot、Kiro | 按回合、活跃文件及明确的非交互命令检测状态。Cursor 按最后用户事件和 45 秒内的修改时间估计，另两种工具未完成的回合按两分钟超时。Kiro 同时读取本地 Token 表。Copilot 用量和 Cursor 往日用量来自可选历史日历。 |
-| Cursor 额度与用量 | 开启联网查询后，约每三分钟从 Cursor Dashboard 读取 CLI 账户的当前计费周期和本地零点至今的 Token 汇总。优先使用套餐已用百分比，缺失时才使用套餐内消耗与限额，不计额外按量付费。今日用量含输入、输出和缓存读写，与同来源的历史日历取较大值。接口未返回有效套餐时显示提示，仍可显示今日用量。 |
+| Cursor 额度与用量 | 自动从 Cursor Dashboard 读取 CLI 账户的当前计费周期和本地零点至今的 Token 汇总。优先使用套餐已用百分比，缺失时才使用套餐内消耗与限额，不计额外按量付费。今日用量含输入、输出和缓存读写，与同来源的历史日历取较大值。即使没有套餐额度，也可能取得今日用量。 |
 | Codex 额度 | 每分钟通过本机 `codex app-server --stdio` 查询 `account/rateLimits/read`。实时数据缺失时允许使用 30 分钟内的 Codex 会话快照，标注快照时间，过期窗口自动剔除。快照不推算可重置次数。 |
 | Antigravity | 额度只取 `agy usage --json`，会话时间由 `agy conversations list` 和 CLI 元数据补充。优先展示 Gemini 额度池，缺失时使用返回的第一个有效池。不同额度池不相加。活动时间精确至分钟。 |
 | 最近使用排序 | 按会话活动时间排序。刷新或修改界面偏好不会伪造使用记录。 |
 
-Grok Build 有数据时约每三分钟查询，失败后约五分钟重试，需订阅、团队托管或缺少受信任目录时改为每小时检查。可手动刷新。无有效数值时保留主面板的原因提示，跳过额度轮播与组件名额。
+Grok Build 行有额度时约每三分钟刷新，查询失败后通常约五分钟重试。缺少登录、订阅或受信任目录，或额度由团队管理时，重试间隔可能延长至一小时。可手动刷新。无有效数值时，主面板会提示原因，额度轮播和小组件会跳过此项。
 
 Grok 两种数据格式的测试依据包括本机 CLI 帮助和公开的 [CLI 输出样例](https://github.com/steipete/CodexBar/blob/main/Tests/CodexBarTests/GrokUsageCommandTests.swift) 与 [ACP 响应样例](https://github.com/steipete/CodexBar/blob/main/Tests/CodexBarTests/GrokACPUnknownUsageTests.swift)。CLI 版本或终端界面变化可能影响识别。
 
@@ -158,7 +158,7 @@ Grok 两种数据格式的测试依据包括本机 CLI 帮助和公开的 [CLI �
 
 ## 隐私与兼容性
 
-账户登录由各自的 CLI 处理。只有开启「联网查询 Cursor 用量」后，Orbit 才从 macOS 钥匙串读取 Cursor CLI 的访问令牌，仅用于请求 `https://api2.cursor.sh` 的 `GetCurrentPeriodUsage` 和 `GetAggregatedUsageEvents`。Orbit 不保存令牌，不读取刷新令牌或解密桌面版登录数据。关闭开关即停止查询。Cursor 接口变更可能影响读取。
+账户登录由各自的 CLI 处理。**从 v0.8.2 起，Cursor 用量查询改为自动执行，旧版开关设置不再生效。** 检测到 Cursor 或 Grok 的命令、数据目录或活动记录时，Orbit 会尝试从 macOS 钥匙串读取 Cursor CLI 的访问令牌，仅用于请求 `https://api2.cursor.sh` 的 `GetCurrentPeriodUsage` 和 `GetAggregatedUsageEvents`。Orbit 不保存令牌，不读取刷新令牌或解密桌面版登录数据。Cursor 接口变更可能影响读取。
 
 Orbit 将状态、图标、额度、用量历史、模型汇总和时间写入 `~/Library/Application Support/Agent Pulse Next/glance.json`。文件权限为 `0600`，只有当前用户可以读写。小组件扩展对该目录只有读取权限。快照不包含消息、工具参数、会话标题或登录凭据。
 

@@ -423,7 +423,7 @@ private final class SessionLog {
             created = payload.timestamp.flatMap(SessionEvent.date) ?? SessionEvent.date(event.timestamp)
             for value in [payload.originator, payload.source?.name].compactMap({ $0 }) {
                 let normalized = value.lowercased().filter { $0.isLetter || $0.isNumber }
-                if normalized == "orca" { client = "Orca" }
+                if normalized == "orca" || normalized == "orcadesktop" { client = "Orca" }
                 if normalized == "t3code" { client = "T3 Code" }
             }
             return true

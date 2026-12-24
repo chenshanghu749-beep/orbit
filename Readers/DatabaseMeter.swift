@@ -21,7 +21,7 @@ actor DatabaseMeter {
                 cache.removeValue(forKey: key)
                 continue
             }
-            if cache[key]?.0 != stamp {
+            if cache[key]?.0 != stamp || now >= (cache[key]?.1.nextUpdate ?? .distantFuture) {
                 do {
                     let source = try ReadOnlyDatabase(url, hasWAL: stamp.hasWAL)
                     var sample = DatabaseSample(calendar: calendar, today: today)
@@ -134,6 +134,7 @@ private struct DatabaseSample {
     let today: Date
     private var recent: [(date: Date, waiting: Bool)] = []
     private var latest: Date?
+    private(set) var nextUpdate = Date.distantFuture
     var usage = UsageSlice(days: [Int?](repeating: nil, count: 112))
 
     init(calendar: Calendar, today: Date) {
@@ -176,43 +177,77 @@ private struct DatabaseSample {
     }
 
     mutating func openCode(_ db: ReadOnlyDatabase, now: Date) throws {
-        let archive = try db.columns("session").contains("time_archived") ? "s.time_archived" : "NULL"
-        let hasTools = try db.columns("part").isSuperset(of: ["message_id", "data"])
-        let waiting = hasTools ? """
+        let v2 = try db.columns("session_message").isSuperset(of: ["id", "session_id", "type", "seq", "time_updated", "data"])
+            && db.columns("session_v2").contains("id")
+        let legacy = try db.columns("message").isSuperset(of: ["id", "session_id", "time_created", "time_updated", "data"])
+            && db.columns("session").contains("id")
+        // Prefer v2 for session state. Keep unmatched legacy usage even for
+        // migrated sessions, but never count the same response twice.
+        var seen = Set<String>()
+        if v2 { try openCodeMessages(db, now: now, v2: true, seen: &seen) }
+        if legacy {
+            let filter = v2 ? "AND NOT EXISTS (SELECT 1 FROM session_message v WHERE v.id=m.id)" : ""
+            try openCodeMessages(db, now: now, v2: false, filter: filter, seen: &seen)
+        }
+    }
+
+    private mutating func openCodeMessages(_ db: ReadOnlyDatabase, now: Date, v2: Bool,
+                                           filter: String = "", seen: inout Set<String>) throws {
+        let sessions = v2 ? "session_v2" : "session"
+        let messages = v2 ? "session_message" : "message"
+        let role = v2 ? "m.type" : "json_extract(m.data,'$.role')"
+        let order = v2 ? "m.seq" : "m.time_created"
+        let model = v2 ? "$.model.id" : "$.modelID"
+        let fields = try db.columns(sessions)
+        let archive = fields.contains("time_archived") ? "s.time_archived" : "NULL"
+        // Each assistant step can complete while the same turn is still running tools.
+        let busy = v2 && fields.isSuperset(of: ["time_busy", "time_idle"])
+            ? "s.time_busy > IFNULL(s.time_idle,0)" : "0"
+        let parts = v2 ? "session_part" : "part"
+        let partFields = try db.columns(parts)
+        let partType = partFields.contains("type") ? "p.type" : "json_extract(p.data,'$.type')"
+        let waiting = partFields.isSuperset(of: ["message_id", "data"]) ? """
             CASE WHEN m.time_updated >= \(Int(now.timeIntervalSince1970 - 900) * 1000) THEN EXISTS (
-                SELECT 1 FROM part p WHERE p.message_id=m.id AND json_valid(p.data)
-                  AND json_extract(p.data,'$.type')='tool'
+                SELECT 1 FROM \(parts) p WHERE p.message_id=m.id AND json_valid(p.data)
+                  AND \(partType)='tool'
                   AND json_extract(p.data,'$.state.status') IN ('pending','running')
             ) ELSE 0 END
             """ : "0"
         // OpenCode stores per-response counters. Its session and step-finish
         // aggregates describe the same work, so neither is summed a second time.
         let sql = """
-            SELECT m.session_id, json_extract(m.data,'$.role'), m.time_updated,
-                   json_extract(m.data,'$.time.completed'), json_extract(m.data,'$.modelID'),
+            SELECT m.session_id, \(role), m.time_updated,
+                   json_extract(m.data,'$.time.completed'), json_extract(m.data,'\(model)'),
                    COALESCE(json_extract(m.data,'$.tokens.total'),
                      json_extract(m.data,'$.tokens.input') + json_extract(m.data,'$.tokens.output')
                      + IFNULL(json_extract(m.data,'$.tokens.cache.read'),0)
                      + IFNULL(json_extract(m.data,'$.tokens.cache.write'),0)
                      + IFNULL(json_extract(m.data,'$.tokens.reasoning'),0)),
-                   \(archive), \(waiting), json_type(m.data,'$.error') IS NOT NULL
-            FROM message m JOIN session s ON s.id=m.session_id
-            WHERE json_valid(m.data) AND json_extract(m.data,'$.role') IN ('user','assistant')
-            ORDER BY m.time_created DESC,m.id DESC
+                   \(archive), \(waiting), json_type(m.data,'$.error') IS NOT NULL, \(busy)
+            FROM \(messages) m JOIN \(sessions) s ON s.id=m.session_id
+            WHERE json_valid(m.data) AND \(role) IN ('user','assistant','idle')
+              \(filter)
+            ORDER BY \(order) DESC,m.id DESC
             """
-        var seen = Set<String>()
         try db.rows(sql) { row in
             let completed = dbDate(row, 3)
-            guard let date = completed ?? dbDate(row, 2), date <= now else { return }
+            guard let date = completed ?? dbDate(row, 2) else { return }
+            // A write committed between capturing the poll time and opening
+            // SQLite will already be part of this stamp. Revisit it when due.
+            guard date <= now else {
+                nextUpdate = min(nextUpdate, date)
+                return
+            }
             observe(date)
-            let assistant = dbText(row, 1) == "assistant"
-            if assistant && (completed != nil || sqlite3_column_int64(row, 5) > 0) {
+            let kind = dbText(row, 1)
+            if kind == "assistant" && (completed != nil || sqlite3_column_int64(row, 5) > 0) {
                 record(at: date, row: row, amount: 5, model: 4)
             }
-            guard now.timeIntervalSince(date) < 900, seen.insert(dbText(row, 0)).inserted,
-                  sqlite3_column_type(row, 6) == SQLITE_NULL, sqlite3_column_int(row, 8) == 0 else { return }
+            guard seen.insert(dbText(row, 0)).inserted, now.timeIntervalSince(date) < 900,
+                  kind != "idle", sqlite3_column_type(row, 6) == SQLITE_NULL,
+                  sqlite3_column_int(row, 8) == 0 else { return }
             let pending = sqlite3_column_int(row, 7) != 0
-            if pending || completed == nil { recent.append((date, pending)) }
+            if pending || completed == nil || sqlite3_column_int(row, 9) != 0 { recent.append((date, pending)) }
         }
     }
 

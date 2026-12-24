@@ -15,7 +15,7 @@ struct StatusChecks {
             return
         }
         commands()
-        try states()
+        try await states()
         print("Antigravity CLI 状态测试通过")
         if CommandLine.arguments.contains("--live") {
             let signal = await AntigravityStatus().measure(at: Date())
@@ -46,18 +46,21 @@ struct StatusChecks {
         precondition(mode("--print=test", "--input-format=stream-json") == .interactive)
         precondition(mode("--input-format", "text", "--prompt=test") == .single)
         precondition(mode("server", "run") == .interactive)
+        precondition(mode("acp", "--app-data-dir", "sample") == .acp)
+        precondition(mode("--gemini-dir", "sample", "acp") == .acp)
         precondition(mode("--prompt-interactive", "example") == .interactive)
         precondition(AntigravityStatus.classify([0, 0][...]) == .interactive)
     }
 
-    static func states() throws {
+    static func states() async throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let presence = root.appendingPathComponent("presence")
         try fm.createDirectory(at: presence, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: root) }
         let path = root.appendingPathComponent("conversation_summaries.db")
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        // Live print-mode CLIs outside the fixture must start after our synthetic clock.
+        let now = Date(timeIntervalSince1970: 1_600_000_000)
         let latest = now.addingTimeInterval(-10)
         let one = UUID(), two = UUID(), other = UUID()
         let tui = Client(sessions: [one], singleTurnStarted: nil)
@@ -112,31 +115,88 @@ struct StatusChecks {
         record(one, age: -20, running: true)
         precondition(read([all]) == AgentSignal())
         record(one, running: true)
-        try processFixtures(root: root, id: one)
+        try await processFixtures(root: root, id: one)
+
+        // ACP holds a conversation DB, but no presence lock. Leave a conflicting
+        // RUNNING summary in the CLI root to catch cross-profile UUID matches.
+        let profile = String(repeating: "a", count: 64)
+        let acp = root.appending(path: ".t3/userdata/providers/antigravity/\(profile)/antigravity-acp")
+        let conversation = acp.appending(path: "conversations/\(one.uuidString.lowercased()).db")
+        try fm.createDirectory(at: conversation.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: conversation)
+        let cli = root.appending(path: ".gemini/antigravity-cli")
+        try fm.createDirectory(at: cli, withIntermediateDirectories: true)
+        run("VACUUM INTO '\(cli.appending(path: "conversation_summaries.db").path)'")
+        record(one, age: 5, running: true)
+        let summary = acp.appending(path: "conversation_summaries.db")
+        run("""
+        ATTACH DATABASE '\(summary.path)' AS acp;
+        PRAGMA acp.journal_mode=WAL;
+        CREATE TABLE acp.conversation_summaries AS SELECT * FROM main.conversation_summaries;
+        """)
+        let monitor = AntigravityStatus(home: root)
+        let recent = now.addingTimeInterval(-5)
+        func expect(_ active: Int, _ pending: Int) async {
+            let signal = await monitor.measure(at: now)
+            precondition(signal == AgentSignal(active: active, pending: pending, latest: recent))
+        }
+        try await withProcess(root: root, file: conversation, args: ["acp", "--gemini-dir", "fixture"]) {
+            await expect(1, 0)
+            try await withProcess(root: root, file: conversation, args: ["acp"]) { await expect(1, 0) }
+            run("UPDATE acp.conversation_summaries SET has_waiting_steps=1")
+            await expect(0, 1)
+            run("UPDATE acp.conversation_summaries SET has_waiting_steps=0, status='CASCADE_RUN_STATUS_IDLE'")
+            await expect(0, 0)
+            run("UPDATE acp.conversation_summaries SET not_fully_idle=1")
+            await expect(1, 0)
+        }
+        // A crashed ACP leaves a busy summary. Keep its timestamp, not its busy state.
+        await expect(0, 0)
+        run("PRAGMA acp.wal_checkpoint(TRUNCATE); DETACH DATABASE acp")
+        for suffix in ["-wal", "-shm"] where fm.fileExists(atPath: summary.path + suffix) {
+            try fm.removeItem(atPath: summary.path + suffix)
+        }
+        await expect(0, 0)
+        for suffix in ["-wal", "-shm"] { precondition(!fm.fileExists(atPath: summary.path + suffix)) }
+        try await withProcess(root: root, file: conversation, args: ["server"]) { await expect(0, 0) }
+        let outside = root.appending(path: "conversations/\(one.uuidString.lowercased()).db")
+        try fm.createDirectory(at: outside.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: outside)
+        try await withProcess(root: root, file: outside, args: ["acp"]) {
+            let matches = AntigravityStatus.clients(root: root).filter { $0.sessions.contains(one) }
+            precondition(matches.isEmpty)
+            await expect(0, 0)
+        }
     }
 
-    static func processFixtures(root: URL, id: UUID) throws {
+    static func processFixtures(root: URL, id: UUID) async throws {
         let lock = root.appendingPathComponent("presence/\(id.uuidString.lowercased()).lock")
         try Data().write(to: lock)
         let binary = root.appendingPathComponent("agy")
         try FileManager.default.copyItem(at: URL(fileURLWithPath: CommandLine.arguments[0]), to: binary)
         for args in [[], ["usage", "--json"], ["conversations", "list"], ["--print", "sample"]] {
-            let p = Process(), input = Pipe(), output = Pipe()
-            p.executableURL = binary
-            p.environment = ["PULSE_TEST_AGY_LOCK": lock.path]
-            p.arguments = args
-            p.standardInput = input
-            p.standardOutput = output
-            try p.run()
-            defer { try? input.fileHandleForWriting.close(); p.waitUntilExit() }
-            precondition(output.fileHandleForReading.readData(ofLength: 1) == Data([1]))
-            let matches = AntigravityStatus.clients(root: root).filter { $0.sessions.contains(id) }
-            if args.first == "usage" || args.first == "conversations" {
-                precondition(matches.isEmpty)
-            } else {
-                precondition(matches.count == 1)
-                precondition((matches[0].singleTurnStarted != nil) == (args.first == "--print"))
+            try await withProcess(root: root, file: lock, args: args) {
+                let matches = AntigravityStatus.clients(root: root).filter { $0.sessions.contains(id) }
+                if args.first == "usage" || args.first == "conversations" {
+                    precondition(matches.isEmpty)
+                } else {
+                    precondition(matches.count == 1)
+                    precondition((matches[0].singleTurnStarted != nil) == (args.first == "--print"))
+                }
             }
         }
+    }
+
+    static func withProcess(root: URL, file: URL, args: [String], check: () async throws -> Void) async throws {
+        let p = Process(), input = Pipe(), output = Pipe()
+        p.executableURL = root.appendingPathComponent("agy")
+        p.environment = ["PULSE_TEST_AGY_LOCK": file.path]
+        p.arguments = args
+        p.standardInput = input
+        p.standardOutput = output
+        try p.run()
+        defer { try? input.fileHandleForWriting.close(); p.waitUntilExit() }
+        precondition(output.fileHandleForReading.readData(ofLength: 1) == Data([1]))
+        try await check()
     }
 }

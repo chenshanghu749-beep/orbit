@@ -3,7 +3,10 @@ import SQLite3
 
 @main
 struct DatabaseMeterChecks {
-    enum Failure: Error { case fixture, read, counts, signals, rollover, changedFiles }
+    enum Failure: Error {
+        case fixture, read, counts, signals, rollover, changedFiles
+        case v2Run, v2Wait, v2ToolStep, v2Idle, migration, cachedState
+    }
 
     private static func create(_ url: URL) throws -> OpaquePointer {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -112,6 +115,76 @@ struct DatabaseMeterChecks {
         guard readings["opencode"]?.usage.days[110] == 47, readings.values.allSatisfy({
             $0.usage.days[111] == nil && $0.usage.events.isEmpty && $0.usage.leaders.isEmpty
         }) else { throw Failure.rollover }
+        try await openCodeV2(open, meter: meter, now: now)
         print("DatabaseMeter synthetic checks OK")
+    }
+
+    private static func openCodeV2(_ db: OpaquePointer, meter: DatabaseMeter, now: Date) async throws {
+        let ms = Int(now.timeIntervalSince1970) * 1000
+        try apply(db, """
+            DROP TABLE part;
+            DROP TABLE message;
+            DROP TABLE session;
+            CREATE TABLE session_v2(id TEXT PRIMARY KEY, time_archived INTEGER, time_busy INTEGER, time_idle INTEGER);
+            CREATE TABLE session_message(id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER,
+                                         time_created INTEGER, time_updated INTEGER, data TEXT);
+            CREATE TABLE session_part(message_id TEXT, type TEXT, data TEXT);
+            INSERT INTO session_v2 VALUES ('a',NULL,\(ms),NULL);
+            INSERT INTO session_message VALUES
+              ('1','a','user',1,\(ms),\(ms),'{}'),
+              ('2','a','assistant',2,\(ms),\(ms),'{"model":{"id":"alpha"}}');
+            """)
+        let running = await meter.measure(at: now)["opencode"]
+        guard running?.signal == AgentSignal(active: 1, latest: now) else { throw Failure.v2Run }
+        try apply(db, """
+            INSERT INTO session_part VALUES ('2','tool','{"state":{"status":"running"}}');
+            """)
+        let waiting = await meter.measure(at: now)["opencode"]
+        guard waiting?.signal == AgentSignal(pending: 1, latest: now) else { throw Failure.v2Wait }
+        try apply(db, """
+            UPDATE session_part SET data='{"state":{"status":"completed"}}';
+            UPDATE session_message SET data='{"model":{"id":"alpha"},"time":{"completed":\(ms)},"finish":"tool-calls",
+              "tokens":{"input":3,"output":5,"reasoning":2,"cache":{"read":9,"write":1}}}' WHERE id='2';
+            """)
+        let step = await meter.measure(at: now)["opencode"]
+        guard step?.signal == AgentSignal(active: 1, latest: now),
+              step?.usage.events == [UsageEvent(date: now, model: "alpha", tokens: 20)] else { throw Failure.v2ToolStep }
+        // An interrupted assistant can leave a dangling tool and no completion.
+        try apply(db, """
+            INSERT INTO session_message VALUES
+              ('3','a','assistant',3,\(ms),\(ms),'{}'),
+              ('4','a','idle',4,\(ms),\(ms),'{"outcome":"interrupted"}');
+            INSERT INTO session_part VALUES ('3','tool','{"state":{"status":"pending"}}');
+            UPDATE session_v2 SET time_idle=\(ms);
+            """)
+        let idle = await meter.measure(at: now)["opencode"]
+        guard idle?.signal == AgentSignal(latest: now), idle?.usage == step?.usage else { throw Failure.v2Idle }
+
+        // Upgrades leave overlapping tables and some messages only in the old copy.
+        try apply(db, """
+            CREATE TABLE session(id TEXT PRIMARY KEY);
+            CREATE TABLE message(id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);
+            INSERT INTO session VALUES ('a'), ('old');
+            INSERT INTO message VALUES
+              ('2','a',\(ms),\(ms),'{"role":"assistant","modelID":"alpha","tokens":{"total":20}}'),
+              ('old-step','a',\(ms-500),\(ms-500),'{"role":"assistant","modelID":"beta","tokens":{"total":7}}'),
+              ('old-user','a',\(ms),\(ms),'{"role":"user"}'),
+              ('legacy','old',\(ms),\(ms),'{"role":"user"}');
+            """)
+        let mixed = await meter.measure(at: now)["opencode"]
+        guard mixed?.signal == AgentSignal(active: 1, latest: now),
+              mixed?.usage.leaders == ["alpha": 20, "beta": 7], mixed?.usage.days[111] == 27,
+              mixed?.usage.events.count == 2 else { throw Failure.migration }
+        // The poll clock can precede a commit already visible to its read transaction.
+        try apply(db, """
+            INSERT INTO session_message VALUES
+              ('5','a','user',5,\(ms+1000),\(ms+1000),'{}');
+            UPDATE session_v2 SET time_busy=\(ms+1000);
+            """)
+        let early = await meter.measure(at: now)["opencode"]
+        let started = await meter.measure(at: now.addingTimeInterval(1))["opencode"]
+        let expired = await meter.measure(at: now.addingTimeInterval(901))["opencode"]
+        guard early == mixed, started?.signal.active == 2, expired?.signal.active == 0,
+              started?.usage == mixed?.usage else { throw Failure.cachedState }
     }
 }

@@ -31,12 +31,11 @@ actor AntigravityMeter {
         }
     }
 
-    private let directory: URL
+    private let home: URL
     private var previous = [URL: Snapshot]()
 
-    init(directory: URL = FileManager.default.homeDirectoryForCurrentUser
-        .appending(path: ".gemini/antigravity-cli/conversations")) {
-        self.directory = directory
+    init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        self.home = home
     }
 
     func measure(at now: Date) -> UsageSlice {
@@ -49,10 +48,13 @@ actor AntigravityMeter {
         var seen = Set<Int>()
         var cache = [URL: Snapshot]()
         defer { previous = cache }
-        guard let folder = try? directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
-              folder.isDirectory == true, folder.isSymbolicLink != true,
-              let files = try? FileManager.default.contentsOfDirectory(at: directory,
-                  includingPropertiesForKeys: [], options: [.skipsHiddenFiles]) else { return result }
+        let roots = [home.appending(path: ".gemini/antigravity-cli")] + AntigravityPaths.t3Roots(home: home)
+        let files = roots.flatMap { root -> [URL] in
+            let directory = root.appendingPathComponent("conversations", isDirectory: true)
+            guard AntigravityPaths.isDirectory(directory) else { return [] }
+            return (try? FileManager.default.contentsOfDirectory(at: directory,
+                includingPropertiesForKeys: [], options: [.skipsHiddenFiles])) ?? []
+        }
 
         for file in files.sorted(by: { $0.path < $1.path }) where file.pathExtension == "db" {
             guard UUID(uuidString: file.deletingPathExtension().lastPathComponent) != nil,

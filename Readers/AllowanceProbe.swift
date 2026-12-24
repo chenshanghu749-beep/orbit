@@ -18,7 +18,7 @@ enum AllowanceProbe {
         // Keep stdin open until the RPC reply arrives. Closing it immediately can
         // make app-server exit right after initialize, before it reads the limits.
         let requests = """
-        {"method":"initialize","id":1,"params":{"clientInfo":{"name":"orbit","version":"0.8.1"},"capabilities":{"experimentalApi":true}}}
+        {"method":"initialize","id":1,"params":{"clientInfo":{"name":"orbit","version":"0.8.2"},"capabilities":{"experimentalApi":true}}}
         {"method":"initialized","params":{}}
         {"method":"account/rateLimits/read","id":2,"params":null}
 

@@ -33,7 +33,7 @@ struct CursorUsageChecks {
             return (200, daily)
         }
         let window = Allowance(minutes: 43200, percent: 63, renews: Date(timeIntervalSince1970: 1_802_505_600))
-        precondition(usage.budget == Budget(source: "Cursor", tier: nil, limits: [window], credits: nil, activity: nil))
+        precondition(usage.budget == Budget(source: "Grok Build", tier: nil, limits: [window], credits: nil, activity: nil))
         precondition(usage.day == start && usage.today?.days.count == 112 && usage.today?.days[111] == 47)
         precondition(usage.today?.leaders == ["model-a": 42] && usage.today?.events.isEmpty == true)
         var history = UsageHistory()

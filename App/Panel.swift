@@ -56,10 +56,6 @@ struct Panel: View {
             HStack(spacing: 6) {
                 if monitor.listingAgents {
                     Text("— 暂无数据")
-                    Spacer()
-                    Toggle("联网查询 Cursor 用量", isOn: $monitor.options.cursorEnabled)
-                        .toggleStyle(.switch).controlSize(.small)
-                        .help("使用钥匙串中的 Cursor CLI 登录向 Cursor 查询套餐剩余额度和今日 Token。关闭后停止查询。")
                 } else if monitor.editing {
                     Text("v" + VersionCheck.installed).monospacedDigit()
                     if monitor.versionCheck.available != nil { updateLink }
@@ -208,16 +204,14 @@ struct Panel: View {
                                     Text("\(limit.label)  \(limit.percent)%").font(.system(size: 10.5, weight: .medium))
                                 }
                             }
-                        } else if key == "cursor", let note = info.cursorNotice {
-                            Text(note == CursorUsage.Issue.login.rawValue ? "请登录 CLI" : note)
-                                .font(.system(size: 10)).foregroundStyle(.secondary)
-                                .minimumScaleFactor(0.8).help(note)
                         } else if key == "grok", quota != nil {
-                            let label = info.grokQuerying ? "读取中…" :
-                                (info.grokNotice == GrokAllowance.Issue.subscription.rawValue ? "需 SuperGrok" : "暂无额度")
+                            let label: String = if info.grokQuerying { "读取中…" }
+                                else if info.grokNotice == CursorUsage.Issue.login.rawValue { "请登录 CLI" }
+                                else if info.grokNotice == GrokAllowance.Issue.subscription.rawValue { "需 SuperGrok" }
+                                else { "暂无额度" }
                             Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
                                 .minimumScaleFactor(0.85)
-                                .help(info.grokNotice ?? "正在通过 Grok CLI 查询套餐额度")
+                                .help(info.grokNotice ?? "正在查询 Grok Build 套餐额度")
                         } else { Text("—").foregroundStyle(.secondary) }
                     }
                     .frame(width: 66, alignment: .trailing)
@@ -250,7 +244,6 @@ struct Panel: View {
             if row.limits.isEmpty {
                 let note = switch row.source {
                 case "Grok Build": info.grokQuerying ? "读取中…" : info.grokNotice
-                case "Cursor": info.cursorNotice
                 default: monitor.diagnostics[row.source]
                 }
                 Text(note ?? (monitor.refreshing ? "读取中…" : "暂无额度"))

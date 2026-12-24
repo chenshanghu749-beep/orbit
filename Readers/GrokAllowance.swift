@@ -49,7 +49,7 @@ enum GrokAllowance {
         } catch Issue.team { throw Issue.team }
         catch { try Task.checkCancellation() }
 
-        let initialize = #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"orbit","version":"0.8.1"}}}"# + "\n"
+        let initialize = #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"orbit","version":"0.8.2"}}}"# + "\n"
         let billing = #"{"jsonrpc":"2.0","id":2,"method":"_x.ai/billing","params":{}}"# + "\n"
         if let reply = try? await AllowanceProbe.run("grok", ["agent", "stdio"], rpc: initialize,
                                                      timeout: .seconds(16), afterInitialize: billing),

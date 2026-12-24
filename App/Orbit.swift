@@ -19,9 +19,6 @@ struct Orbit {
                 if let row = console.rows.first(where: { $0.source == "Grok Build" }) {
                     print("Grok Build quota \(!row.limits.isEmpty) \(console.data.grokNotice ?? "")")
                 }
-                if let row = console.rows.first(where: { $0.source == "Cursor" }) {
-                    print("Cursor quota \(!row.limits.isEmpty) \(console.data.cursorNotice ?? "")")
-                }
                 print("Version check enabled \(console.options.automaticUpdates), local source \(VersionCheck.localBuild != nil)")
                 print("Snapshot badge \(snapshot.badge != nil), week \(snapshot.series.count == 7), today \(snapshot.series.last as? Int != nil)")
                 print("Local meter sampled \(console.data.work.sampled), provider rows \(snapshot.budgets.count)")

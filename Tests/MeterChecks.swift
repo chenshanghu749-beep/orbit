@@ -72,6 +72,19 @@ struct MeterChecks {
 
         let a = file("a"), b = file("b"), copy = file("copy")
         let blank = [Int?](repeating: nil, count: 7)
+        // Orca Desktop and other Codex clients can both report "vscode".
+        let clientCases: [(String, Any, [String])] = [
+            ("orca_desktop", "vscode", ["Orca"]),
+            ("orca_desktop", ["subagent": ["thread_spawn": ["depth": 1]]], ["Orca"]),
+            ("codex_vscode", "vscode", []),
+            ("not_orca_desktop", "vscode", [])
+        ]
+        for (originator, source, expected) in clientCases {
+            let header = row(now, "session_meta", ["id": "client", "originator": originator, "source": source])
+            try write(a, header + event(now, "turn_started"))
+            let client = await meter.measure(at: now)
+            try check(client.active == 1 && client.clients == expected, "Unexpected client for \(originator)")
+        }
         try write(a, meta("a", "Orca") + usage(now, nil) + "broken\n")
         var reading = await meter.measure(at: now)
         try check(reading.days == blank && reading.latest == nil, "Metadata or quota snapshot counted")

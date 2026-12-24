@@ -68,7 +68,7 @@ struct ShellChecks {
         let older = try JSONDecoder().decode(DeskReport.self, from: JSONSerialization.data(withJSONObject: previous))
         precondition(older.activityDays.isEmpty && older.leaders.isEmpty && older.budgets == payload.budgets)
         var cross = Workload(sampled: true, others: ["claude": AgentSignal(active: 1, latest: clock)])
-        precondition(cross.headline == "Claude Code · Run" && cross.orderedKeys.count == 12)
+        precondition(cross.headline == "Claude Code · Run" && cross.orderedKeys.count == 11)
         cross.others["opencode"] = AgentSignal(pending: 1, latest: clock)
         precondition(cross.headline == "OpenCode · Wait")
         cross.others = [:]
@@ -104,18 +104,19 @@ struct ShellChecks {
         precondition(paidConsole.report(now: clock).budgets.first?.source == "Grok Build")
         let latest = clock.addingTimeInterval(60)
         let cycle = Allowance(minutes: 43200, percent: 63, renews: clock.addingTimeInterval(86400))
-        paid.groups.append(Budget(source: "Cursor", tier: nil, limits: [cycle], credits: nil, activity: nil))
-        paid.work.others["cursor"] = AgentSignal(latest: latest)
-        let four = Console(preferences: nil, initial: paid)
-        four.options.mode = .carousel
-        precondition(four.rows.count == 4 && four.captions.contains { $0.hasPrefix("Cursor") && $0.contains("63%") })
-        let recent = four.report(now: latest).budgets
-        precondition(recent.map(\.source) == ["Cursor", "Grok Build"] && recent.first?.limits == [cycle])
-        let size = NSHostingView(rootView: Panel(monitor: four, previewDate: latest)).fittingSize
-        precondition(size.width == 406 && size.height > layout.fittingSize.height && size.height < 590)
+        paid.groups.removeAll { $0.source == "Grok Build" }
+        paid.groups.append(Budget(source: "Grok Build", tier: nil, limits: [cycle], credits: nil, activity: nil))
+        paid.work.others["grok"] = AgentSignal(latest: latest)
+        let unified = Console(preferences: nil, initial: paid)
+        unified.options.mode = .carousel
+        precondition(unified.rows.count == 3 && unified.captions.contains { $0.hasPrefix("Grok Build") && $0.contains("63%") })
+        let recent = unified.report(now: latest).budgets
+        precondition(recent.map(\.source) == ["Grok Build", "Antigravity"] && recent.first?.limits == [cycle])
+        let size = NSHostingView(rootView: Panel(monitor: unified, previewDate: latest)).fittingSize
+        precondition(size.width == 406 && size.height > 300 && size.height < 530)
         paid.groups.removeLast()
-        paid.cursorNotice = CursorUsage.Issue.login.rawValue
-        precondition(paid.rows().last?.shortText == nil && !paid.recent().contains { $0.source == "Cursor" })
+        paid.grokNotice = CursorUsage.Issue.login.rawValue
+        precondition(paid.rows().last?.shortText == nil && !paid.recent().contains { $0.source == "Grok Build" })
         let suite = "io.github.chenshanghu749beep.tests." + UUID().uuidString
         let prefs = UserDefaults(suiteName: suite)!
         defer { prefs.removePersistentDomain(forName: suite) }
@@ -129,12 +130,11 @@ struct ShellChecks {
         precondition(olderOptions.face == .lights && olderOptions.animates && olderOptions.mode == .carousel)
         var noMotion = olderOptions
         noMotion.animates = false
-        precondition(olderOptions.automaticUpdates && !olderOptions.cursorEnabled && !olderOptions.showResetTime)
-        noMotion.cursorEnabled = true
+        precondition(olderOptions.automaticUpdates && !olderOptions.showResetTime)
         noMotion.showResetTime = true
         noMotion.save(to: prefs)
         let restoredOptions = Options.load(prefs)
-        precondition(restoredOptions.cursorEnabled && restoredOptions.showResetTime)
+        precondition(restoredOptions.showResetTime)
         noMotion.showResetTime = false
         noMotion.automaticUpdates = false
         var testVersion = VersionCheck()
@@ -146,7 +146,7 @@ struct ShellChecks {
         noMotion.face = .rocket
         noMotion.save(to: prefs)
         precondition(Options.load(prefs) == noMotion)
-        precondition(Agents.name("grok") == "Grok Build")
+        precondition(Agents.name("grok") == "Grok Build" && Agents.name("cursor") == "Grok Build")
         for face in Face.allCases {
             let icons = Set([Lamp.pending, .working, .clear].compactMap { Beacon.png(face, $0) })
             precondition(icons.count == 3)

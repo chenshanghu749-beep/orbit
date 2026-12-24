@@ -63,11 +63,12 @@ struct AntigravityChecks {
 
     static func main() async throws {
         let fs = FileManager.default
-        let root = fs.temporaryDirectory.appending(path: UUID().uuidString)
+        let home = fs.temporaryDirectory.appending(path: UUID().uuidString)
+        let root = home.appending(path: ".gemini/antigravity-cli/conversations")
         try fs.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? fs.removeItem(at: root) }
+        defer { try? fs.removeItem(at: home) }
         func path() -> URL { root.appending(path: UUID().uuidString + ".db") }
-        let meter = AntigravityMeter(directory: root)
+        let meter = AntigravityMeter(home: home)
         let today = Calendar.current.startOfDay(for: Date())
         let now = today.addingTimeInterval(36000)
         func day(_ n: Int) -> Date { Calendar.current.date(byAdding: .day, value: n, to: now)! }
@@ -101,6 +102,34 @@ struct AntigravityChecks {
                                        UsageEvent(date: now, model: "", tokens: 29)])
         let repeated = await meter.measure(at: now)
         precondition(repeated == result)
+        // The T3 provider may be configured after Orbit has already started.
+        let providers = home.appending(path: ".t3/userdata/providers/antigravity")
+        let acp = providers.appending(path: String(repeating: "a", count: 64) + "/antigravity-acp/conversations")
+        try fs.createDirectory(at: acp, withIntermediateDirectories: true)
+        let t3 = try fixture(acp.appending(path: UUID().uuidString + ".db"))
+        try add(t3, time: today, model: "alpha", id: "c", input: 2)
+        try add(t3, time: today.addingTimeInterval(30), model: "gamma", id: "new", input: 4)
+        sqlite3_close(t3)
+        let combined = await meter.measure(at: now)
+        guard combined.days[111] == 87, combined.events.count == 3,
+              combined.leaders == ["alpha": 28, "gamma": 30] else {
+            print("Expected 87 tokens across CLI and T3 ACP, got", combined.days[111] ?? -1)
+            exit(1)
+        }
+        // A T3-only installation has no default CLI store. Reject unrelated
+        // profiles and symlinks even when their target contains a valid DB.
+        let cliBackup = home.appending(path: "cli-backup")
+        try fs.moveItem(at: root, to: cliBackup)
+        let unrelated = providers.appending(path: "other/antigravity-acp/conversations")
+        try fs.createDirectory(at: unrelated, withIntermediateDirectories: true)
+        try fs.copyItem(at: cliBackup.appending(path: file.lastPathComponent),
+                        to: unrelated.appending(path: file.lastPathComponent))
+        try fs.createSymbolicLink(at: providers.appending(path: String(repeating: "b", count: 64)),
+                                  withDestinationURL: providers.appending(path: "other"))
+        let standalone = await meter.measure(at: now)
+        precondition(standalone.days[111] == 58 && standalone.events.count == 2)
+        try fs.moveItem(at: cliBackup, to: root)
+        try fs.removeItem(at: providers)
         try fs.removeItem(at: duplicate)
         var writer: OpaquePointer?
         guard sqlite3_open(file.path, &writer) == SQLITE_OK, let writer else { throw Failure.fixture }

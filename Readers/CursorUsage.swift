@@ -1,6 +1,6 @@
 import Foundation
 
-/// Opt-in, account-wide counters for the Cursor CLI login. The widget receives
+/// Account-wide counters for the Cursor CLI login. The widget receives
 /// only the same Budget and daily totals as for other providers.
 struct CursorUsage: Sendable {
     let budget: Budget?
@@ -93,7 +93,7 @@ struct CursorUsage: Sendable {
         } else { return nil }
         guard (0...100).contains(used) else { return nil }
         let window = Allowance(minutes: minutes, percent: Int((100 - used).rounded()), renews: end)
-        return Budget(source: "Cursor", tier: nil, limits: [window], credits: nil, activity: nil)
+        return Budget(source: "Grok Build", tier: nil, limits: [window], credits: nil, activity: nil)
     }
 
     private struct Daily: Decodable {
