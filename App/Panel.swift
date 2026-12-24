@@ -309,12 +309,17 @@ struct Panel: View {
             }.labelsHidden().pickerStyle(.segmented)
             HStack {
                 Text("轮播间隔")
-                Spacer()
                 Picker("轮播间隔", selection: $monitor.options.seconds) {
                     ForEach(Options.periods, id: \.self) { Text("\($0) 秒").tag($0) }
                 }.labelsHidden().frame(width: 100)
-                    .disabled(monitor.options.mode == .activity)
+                Spacer()
+                Picker("额度时间", selection: $monitor.options.showResetTime) {
+                    Text("额度周期").tag(false)
+                    Text("重置时间").tag(true)
+                }.labelsHidden().pickerStyle(.segmented).frame(width: 162)
+                    .help("在百分比前显示额度周期（如 7d）或距重置的时间（如 3d）。不足一天显示小时，不足一小时显示 <1h。")
             }
+            .disabled(monitor.options.mode == .activity)
             Divider()
             HStack {
                 optionTitle("状态图标")

@@ -79,10 +79,11 @@ final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func popoverDidClose(_ notification: Notification) { monitor.panelVisible = false }
 
     private func configure() {
-        page = 0
         carousel?.cancel()
         cancelSlide()
         let options = monitor.options
+        // Keep the current provider when switching between period and reset time.
+        if options.mode == .activity { page = 0 }
         syncAppearance()
         render()
         if options.mode != .activity {
@@ -91,7 +92,12 @@ final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                     do { try await Task.sleep(for: .seconds(options.seconds)) } catch { return }
                     guard let self else { return }
                     let count = available.count
-                    guard count > 1, sliding == nil else { continue }
+                    guard count > 0, sliding == nil else { continue }
+                    if count == 1 {
+                        // Even without a page change, the displayed countdown can cross a boundary.
+                        if options.showResetTime { render() }
+                        continue
+                    }
                     page = (page + 1) % count
                     render(advance: true)
                 }
@@ -150,16 +156,18 @@ final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let rows = available
         let budget = options.mode == .activity || rows.isEmpty ? nil : rows[page % rows.count]
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        // Only the selected mode and icon affect the button's intrinsic width.
+        // Use the same instant for the menu item, tooltip and accessibility label.
+        let now = Date()
         let target = CompactItem.image(badgeWidth: Beacon.width(options.face), mode: options.mode,
-                                       work: work, budget: budget)
+                                       work: work, budget: budget, showResetTime: options.showResetTime, now: now)
         if advance, let slide = CompactItem.Slide(from: button.image, to: target, reduceMotion: reduceMotion) {
             animate(slide, on: button)
         } else {
             button.image = target
         }
         badge.show(options.face, work.lamp, moving: options.animates && !reduceMotion)
-        let summary = [work.sources + " " + work.englishText, budget?.shortText].compactMap { $0 }.joined(separator: "\n")
+        let quota = budget?.shortText(resetTimesAt: options.showResetTime ? now : nil)
+        let summary = [work.sources + " " + work.englishText, quota].compactMap { $0 }.joined(separator: "\n")
         button.toolTip = "Orbit · " + summary + "\n左键查看用量，右键调整显示"
         button.setAccessibilityLabel("Orbit \(summary)")
     }

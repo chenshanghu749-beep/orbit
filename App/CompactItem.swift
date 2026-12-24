@@ -43,7 +43,8 @@ enum CompactItem {
                                         TextRun("≈100%", size: stackedSize, weight: .semibold).width)
     private static let quotaWidth = logoSize + 3 + labelWidth + 3 + valueWidth
 
-    static func image(badgeWidth: CGFloat, mode: ReadingMode, work: Workload, budget: Budget?) -> NSImage {
+    static func image(badgeWidth: CGFloat, mode: ReadingMode, work: Workload, budget: Budget?,
+                      showResetTime: Bool = false, now: Date = Date()) -> NSImage {
         let leading = badgeWidth + 3
         let endOfStatus = mode == .carousel ? badgeWidth : leading + stateWidth
         let logoX = endOfStatus + separatorWidth
@@ -67,8 +68,8 @@ enum CompactItem {
             let marker = budget.sessionStamp == nil ? "" : "≈"
             for (index, window) in budget.limits.prefix(2).enumerated() {
                 let centerY: CGFloat = stacked ? (index == 0 ? 13.5 : 4.5) : 9
-                TextRun(window.label, size: size).draw(in: context, x: labelX, centerY: centerY,
-                                                       maxWidth: labelWidth)
+                let label = showResetTime ? window.menuResetText(at: now) : window.label
+                TextRun(label, size: size).draw(in: context, x: labelX, centerY: centerY, maxWidth: labelWidth)
                 let value = TextRun("\(marker)\(window.percent)%", size: size, weight: .semibold)
                 value.draw(in: context, x: valueX, centerY: centerY, maxWidth: valueWidth)
             }

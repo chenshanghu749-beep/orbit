@@ -3,6 +3,8 @@ import AppKit
 @main
 @MainActor
 struct MenuChecks {
+    private static let now = Date(timeIntervalSince1970: 1_800_000_000)
+
     static func main() throws {
         _ = NSApplication.shared
         let loading = Workload()
@@ -13,11 +15,11 @@ struct MenuChecks {
         precondition(states.map(\.englishText) == ["Load", "Idle", "Run", "Wait"])
 
         let codex = Budget(source: "Codex", tier: nil, limits: [
-            Allowance(minutes: 300, percent: 82, renews: nil),
-            Allowance(minutes: 10080, percent: 61, renews: nil)
+            Allowance(minutes: 300, percent: 82, renews: now.addingTimeInterval(2 * 3600)),
+            Allowance(minutes: 10080, percent: 75, renews: now.addingTimeInterval(3 * 86400))
         ], credits: 4, activity: nil)
         let ag = Budget(source: "Antigravity", tier: "Gemini", limits: [
-            Allowance(minutes: 300, percent: 100, renews: nil),
+            Allowance(minutes: 300, percent: 100, renews: now.addingTimeInterval(59)),
             Allowance(minutes: 10080, percent: 9, renews: nil)
         ], credits: 0, activity: nil)
         let snapshot = Budget(source: "Codex", tier: nil, limits: [
@@ -28,14 +30,16 @@ struct MenuChecks {
             Allowance(minutes: 300, percent: 1, renews: nil)
         ], credits: 0, activity: nil)
         let weekly = Budget(source: "Antigravity", tier: "Gemini", limits: [
-            Allowance(minutes: 10080, percent: 100, renews: nil)
+            Allowance(minutes: 10080, percent: 100, renews: now.addingTimeInterval(86399))
         ], credits: 0, activity: nil)
         let weeklySnapshot = Budget(source: "Codex", tier: nil, limits: weekly.limits,
                                     credits: nil, activity: nil, sessionStamp: Date())
         let empty = Budget(source: "Codex", tier: nil, limits: [], credits: nil, activity: nil)
+        checkResetTime(work: working, codex: codex, weekly: weekly)
         checkWidths(states: states, budgets: [nil, empty, codex, ag, snapshot, hourly, weekly, weeklySnapshot])
-
-        try checkSlides(work: working, from: codex, to: weekly)
+        for show in [false, true] {
+            try checkSlides(work: working, from: codex, to: weekly, showResetTime: show)
+        }
         let player = BadgeView(frame: CGRect(x: 0, y: 0, width: 24, height: 18))
         player.show(.rocket, .working, moving: true)
         let sprite = player.layer!.sublayers!.first!
@@ -72,7 +76,47 @@ struct MenuChecks {
             let image = CompactItem.image(badgeWidth: icon.size.width, mode: mode, work: work, budget: budget)
             return (icon, image)
         }, named: "MenuBar")
-        print("PASS  stable menu widths, fixed columns, sliding quota, reduced motion and light/dark previews")
+        print("PASS  reset countdown, stable menu widths, fixed columns, sliding quota, reduced motion and light/dark previews")
+    }
+
+    private static func checkResetTime(work: Workload, codex: Budget, weekly: Budget) {
+        let cases: [(TimeInterval?, String)] = [
+            (nil, "—"), (-1, "—"), (0, "—"), (1, "<1h"), (3599, "<1h"), (3600, "1h"),
+            (86399, "23h"), (86400, "1d"), (172799, "1d"), (172800, "2d"), (30 * 86400, "30d")
+        ]
+        for (seconds, expected) in cases {
+            let window = Allowance(minutes: 10080, percent: 42, renews: seconds.map(now.addingTimeInterval))
+            precondition(window.menuResetText(at: now) == expected, "Reset countdown should be \(expected)")
+        }
+        precondition(codex.shortText == "Codex  5h 82%  7d 75%  ↻ 4")
+        precondition(codex.shortText(resetTimesAt: now) == "Codex  2h 82%  3d 75%  ↻ 4")
+
+        // Compare against ordinary period labels with the expected text. Every pixel,
+        // including both percentages and the space around them, must match.
+        func check(_ budget: Budget, at time: Date, minutes: [Int]) {
+            let limits = zip(budget.limits, minutes).map { Allowance(minutes: $1, percent: $0.percent, renews: nil) }
+            let reference = Budget(source: budget.source, tier: budget.tier, limits: limits,
+                                   credits: budget.credits, activity: nil)
+            for face in Face.allCases {
+                let width = Beacon.width(face)
+                for mode in ReadingMode.allCases {
+                    let expected = CompactItem.image(badgeWidth: width, mode: mode, work: work, budget: reference)
+                    let actual = CompactItem.image(badgeWidth: width, mode: mode, work: work, budget: budget,
+                                                   showResetTime: true, now: time)
+                    precondition(actual.size == expected.size, "Reset time changed the layout")
+                    let a = actual.representations[0] as! NSBitmapImageRep
+                    let b = expected.representations[0] as! NSBitmapImageRep
+                    for y in 0..<a.pixelsHigh {
+                        precondition(memcmp(a.bitmapData! + y * a.bytesPerRow, b.bitmapData! + y * b.bytesPerRow,
+                                            a.pixelsWide * 4) == 0, "Expected reset time in the period column")
+                    }
+                }
+            }
+        }
+        check(weekly, at: now, minutes: [23 * 60])
+        check(codex, at: now, minutes: [2 * 60, 3 * 1440])
+        // One second later both countdowns cross a boundary independently.
+        check(codex, at: now.addingTimeInterval(1), minutes: [60, 2 * 1440])
     }
 
     private static func button() -> NSStatusBarButton {
@@ -91,24 +135,27 @@ struct MenuChecks {
         for face in Face.allCases {
             let badgeWidth = Beacon.paint(face, .clear).size.width
             var widths: [ReadingMode: CGFloat] = [:]
-            for state in states {
-                for budget in budgets {
-                    var images: [ReadingMode: NSBitmapImageRep] = [:]
-                    for mode in ReadingMode.allCases {
-                        let image = CompactItem.image(badgeWidth: badgeWidth, mode: mode, work: state, budget: budget)
-                        control.image = image
-                        let width = image.size.width
-                        precondition(image.isTemplate && image.size.height == 18)
-                        precondition(control.intrinsicContentSize.width == width)
-                        if let previous = widths[mode] { precondition(previous == width, "Menu width changed") }
-                        widths[mode] = width
-                        let raster = image.representations[0] as! NSBitmapImageRep
-                        precondition((0..<raster.pixelsHigh).allSatisfy {
-                            raster.colorAt(x: raster.pixelsWide - 1, y: $0)!.alphaComponent == 0
-                        }, "Clipped trailing glyph")
-                        images[mode] = raster
+            for showResetTime in [false, true] {
+                for state in states {
+                    for budget in budgets {
+                        var images: [ReadingMode: NSBitmapImageRep] = [:]
+                        for mode in ReadingMode.allCases {
+                            let image = CompactItem.image(badgeWidth: badgeWidth, mode: mode, work: state, budget: budget,
+                                                          showResetTime: showResetTime, now: now)
+                            control.image = image
+                            let width = image.size.width
+                            precondition(image.isTemplate && image.size.height == 18)
+                            precondition(control.intrinsicContentSize.width == width)
+                            if let previous = widths[mode] { precondition(previous == width, "Menu width changed") }
+                            widths[mode] = width
+                            let raster = image.representations[0] as! NSBitmapImageRep
+                            precondition((0..<raster.pixelsHigh).allSatisfy {
+                                raster.colorAt(x: raster.pixelsWide - 1, y: $0)!.alphaComponent == 0
+                            }, "Clipped trailing glyph")
+                            images[mode] = raster
+                        }
+                        checkColumns(images, badgePixels: Int(badgeWidth) * 2, windows: budget?.limits.count ?? 0)
                     }
-                    checkColumns(images, badgePixels: Int(badgeWidth) * 2, windows: budget?.limits.count ?? 0)
                 }
             }
             let status = widths[.activity]!, quota = widths[.carousel]!, both = widths[.both]!
@@ -152,15 +199,17 @@ struct MenuChecks {
         precondition(hasText(at: 18) == (windows == 1))
     }
 
-    private static func checkSlides(work: Workload, from: Budget, to: Budget) throws {
+    private static func checkSlides(work: Workload, from: Budget, to: Budget, showResetTime: Bool) throws {
         var samples: [(NSImage, NSImage)] = []
         for face in Face.allCases {
             let icon = Beacon.paint(face, work.lamp)
             let width = icon.size.width
             let status = CompactItem.image(badgeWidth: width, mode: .activity, work: work, budget: nil)
             for mode in [ReadingMode.carousel, .both] {
-                let old = CompactItem.image(badgeWidth: width, mode: mode, work: work, budget: from)
-                let new = CompactItem.image(badgeWidth: width, mode: mode, work: work, budget: to)
+                let old = CompactItem.image(badgeWidth: width, mode: mode, work: work, budget: from,
+                                            showResetTime: showResetTime, now: now)
+                let new = CompactItem.image(badgeWidth: width, mode: mode, work: work, budget: to,
+                                            showResetTime: showResetTime, now: now)
                 precondition(CompactItem.Slide(from: old, to: new, reduceMotion: true) == nil)
                 precondition(CompactItem.Slide(from: status, to: new, reduceMotion: false) == nil)
                 let slide = CompactItem.Slide(from: old, to: new, reduceMotion: false)!
@@ -187,7 +236,7 @@ struct MenuChecks {
                 }
             }
         }
-        try preview(samples, named: "MenuSlide")
+        try preview(samples, named: showResetTime ? "MenuSlideReset" : "MenuSlide")
     }
 
     private static func preview(_ checks: [(NSImage, NSImage)], named name: String) throws {

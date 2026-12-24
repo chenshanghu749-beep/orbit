@@ -69,7 +69,8 @@ final class Console: ObservableObject {
 
     var rows: [Budget] { data.rows() }
     var captions: [String] {
-        let values = rows.compactMap(\.shortText)
+        let now = options.showResetTime ? Date() : nil
+        let values = rows.compactMap { $0.shortText(resetTimesAt: now) }
         if options.mode == .activity || values.isEmpty { return [data.work.text] }
         return values.map { options.mode.caption(state: data.work.text, allowance: $0) }
     }

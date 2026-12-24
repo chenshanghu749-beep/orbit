@@ -55,6 +55,11 @@ struct Options: Codable, Equatable {
         get { cursorUsage ?? false }
         set { cursorUsage = newValue }
     }
+    var resetTimeEnabled: Bool?
+    var showResetTime: Bool {
+        get { resetTimeEnabled ?? false }
+        set { resetTimeEnabled = newValue }
+    }
     static let periods = [3, 5, 10, 15]
     static let key = "next.preferences.1"
 
@@ -241,10 +246,25 @@ struct Rollup {
     }
 }
 
+extension Allowance {
+    /// Report full 24-hour periods, independent of local midnight and DST.
+    func menuResetText(at now: Date) -> String {
+        guard let remaining = renews?.timeIntervalSince(now), remaining > 0,
+              let hours = Int(exactly: (remaining / 3600).rounded(.down)) else { return "—" }
+        if hours == 0 { return "<1h" }
+        return hours >= 24 ? "\(hours / 24)d" : "\(hours)h"
+    }
+}
+
 extension Budget {
-    var shortText: String? {
+    var shortText: String? { shortText(resetTimesAt: nil) }
+
+    func shortText(resetTimesAt now: Date?) -> String? {
         guard !limits.isEmpty else { return nil }
-        let values = limits.map { "\($0.label) \($0.percent)%" }.joined(separator: "  ")
+        let values = limits.map { window in
+            let label = now.map { window.menuResetText(at: $0) } ?? window.label
+            return "\(label) \(window.percent)%"
+        }.joined(separator: "  ")
         let reset = credits.map(String.init) ?? "—"
         let marker = sessionStamp == nil ? "" : " 快照"
         return "\(source)\(marker)  \(values)  ↻ \(reset)"

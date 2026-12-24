@@ -53,6 +53,7 @@ Requires **macOS 14 or later** on a Mac with **Apple silicon**. The app uses Sim
 - **Click the menu bar icon** to see today’s token count and the last seven days of usage. Hover over the chart to read a daily total. The rightmost point is today.
 - **Click the status row** to open **Agent 活动** (Agent activity). View status, tokens, and available quotas for 12 agents. Waiting sessions appear first.
 - **Right-click the icon** to open **显示设置** (Display settings). Under **菜单栏内容**, choose status text (**状态文案**), rotating quotas (**额度轮播**), or both (**同时展示**). Providers rotate every 3, 5, 10, or 15 seconds without changing the item’s width.
+- **Choose the time label** next to the percentage. **额度周期** (default) shows the quota period, such as `7d 75%`. **重置时间** shows the time until reset in the same space, such as `3d 75%`. Under a day, Orbit shows hours. Under an hour, it shows `<1h`. A dash means the reset time is missing or has passed.
 - **Choose one of ten icons** under **状态图标**. The default is **卫星** (Satellite). Turn off **图标动画** or enable Reduce Motion in macOS to pause animations. Under **面板外观**, choose the system appearance, light mode, or dark mode.
 
 <p align="center">

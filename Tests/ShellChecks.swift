@@ -44,6 +44,9 @@ struct ShellChecks {
         precondition(preview.captions == ["等待工具"])
         preview.options.mode = .carousel
         precondition(preview.captions.contains { $0.hasPrefix("Antigravity") })
+        precondition(preview.captions.first?.contains("5h 68%  7d 43%") == true)
+        preview.options.showResetTime = true
+        precondition(preview.captions.first?.contains("— 68%  — 43%") == true)
         precondition(preview.rows[1].limits == other.limits && preview.rows[1].tier == nil)
         preview.options = Options()
         var reordered = data
@@ -116,7 +119,8 @@ struct ShellChecks {
         let suite = "io.github.chenshanghu749beep.tests." + UUID().uuidString
         let prefs = UserDefaults(suiteName: suite)!
         defer { prefs.removePersistentDomain(forName: suite) }
-        precondition(Options.load(prefs).face == .satellite)
+        let defaults = Options.load(prefs)
+        precondition(defaults.face == .satellite && !defaults.showResetTime)
         let settings = Options(face: .cogs, mode: .activity, seconds: 10, tone: .night)
         settings.save(to: prefs)
         precondition(Options.load(prefs) == settings)
@@ -125,10 +129,13 @@ struct ShellChecks {
         precondition(olderOptions.face == .lights && olderOptions.animates && olderOptions.mode == .carousel)
         var noMotion = olderOptions
         noMotion.animates = false
-        precondition(olderOptions.automaticUpdates && !olderOptions.cursorEnabled)
+        precondition(olderOptions.automaticUpdates && !olderOptions.cursorEnabled && !olderOptions.showResetTime)
         noMotion.cursorEnabled = true
+        noMotion.showResetTime = true
         noMotion.save(to: prefs)
-        precondition(Options.load(prefs).cursorEnabled)
+        let restoredOptions = Options.load(prefs)
+        precondition(restoredOptions.cursorEnabled && restoredOptions.showResetTime)
+        noMotion.showResetTime = false
         noMotion.automaticUpdates = false
         var testVersion = VersionCheck()
         testVersion.apply(.init(available: nil, localChecked: true, remote: .unpublished), at: clock)
@@ -152,6 +159,7 @@ struct ShellChecks {
                 preview.editing = page == "Settings"
                 preview.listingAgents = page == "Agents"
                 preview.options.tone = dark ? .night : .day
+                preview.options.showResetTime = dark
                 let name = page + (dark ? "-Dark" : "-Light") + ".png"
                 let layer = Panel(monitor: preview, previewDate: clock)
                     .environment(\.locale, Locale(identifier: "zh_CN"))
