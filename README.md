@@ -1,37 +1,124 @@
-<img src="Project/Orbit.png" width="110" alt="Orbit">
+<p align="center">
+  <img src="Project/Orbit.png" width="124" alt="Orbit">
+</p>
+<h1 align="center">Orbit</h1>
+<p align="center">
+  在 Mac 菜单栏看清哪些 Agent 正在运行、谁在等待操作，以及还剩多少额度。
+</p>
+<p align="center">
+  <strong>简体中文</strong> · <a href="README_EN.md">English</a>
+</p>
+<p align="center">
+  <a href="https://github.com/chenshanghu749-beep/orbit/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/chenshanghu749-beep/orbit?label=Release&amp;color=2864dc&amp;style=flat"></a>
+  <a href="https://github.com/chenshanghu749-beep/orbit/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/chenshanghu749-beep/orbit?label=Stars&amp;color=f7b43c&amp;style=flat"></a>
+  <img alt="Swift 6" src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&amp;logoColor=white">
+  <img alt="AppKit" src="https://img.shields.io/badge/AppKit-native-253255">
+  <img alt="SwiftUI" src="https://img.shields.io/badge/SwiftUI-007AFF">
+  <img alt="WidgetKit" src="https://img.shields.io/badge/WidgetKit-008774">
+  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-22252a?logo=apple&amp;logoColor=white">
+</p>
+<p align="center">
+  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.7.0/Orbit-0.7.0-arm64.dmg"><strong>下载 Orbit v0.7.0 · Apple 芯片</strong></a>
+  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/latest">最新版本</a>
+  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.7.0/SHA256SUMS.txt">SHA-256</a>
+</p>
 
-# Orbit
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.png">
+    <img src="docs/assets/overview-light.png" width="47%" alt="主面板展示今日 Token、七天曲线和三家提供商的剩余额度">
+  </picture>
+  &nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/activity-dark.png">
+    <img src="docs/assets/activity-light.png" width="47%" alt="Agent 活动页按状态列出 12 种工具的用量和额度">
+  </picture>
+</p>
+<p align="center">
+  <em>用量概览和 Agent 活动。所有截图均使用演示数据，提供浅色和深色版本。</em>
+</p>
 
-一个独立的 macOS 菜单栏应用，显示多 Agent 会话状态、多模型 Token 用量以及 Codex、Antigravity 和 Grok Build 的套餐额度。版本 0.7.0。支持 Apple Silicon Mac，最低 macOS 14。
+## 下载安装
 
-Orbit 原名 Agent Pulse Next。升级时保留已有菜单栏位置、显示偏好、桌面小组件标识和本地数据目录。应用图标和可切换的菜单栏状态图标各自独立。
+适用于配备 **Apple 芯片** 的 Mac，需 **macOS 14 或更高版本**。应用界面以简体中文为主，菜单栏使用英文状态词。
 
-## 快速体验
+1. 下载 [Orbit-0.7.0-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.7.0/Orbit-0.7.0-arm64.dmg)。如需校验，将 [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.7.0/SHA256SUMS.txt) 放在同一目录，再在该目录运行 `shasum -a 256 -c SHA256SUMS.txt`。
+2. 退出正在运行的 Orbit 或 Agent Pulse Next。打开 DMG，将 **Orbit.app** 拖到 **Applications（应用程序）**。
+3. 从「应用程序」启动 Orbit，点击菜单栏的蓝色卫星图标。要查看套餐额度，请先在这台 Mac 上登录相应的 CLI。
 
-使用带 Swift 6 的 Command Line Tools，在仓库根目录运行以下命令。
+> 安装包中的应用采用临时签名，未经 Developer ID 签名或 Apple 公证。首次打开时 macOS 可能会阻止运行。请先核对来源和校验值，再参阅 [Apple 的安全打开指南](https://support.apple.com/zh-cn/102445)。
 
-```sh
-./build.sh
-open "out/Orbit.app"
-```
+## 使用 Orbit
 
-左键点菜单栏图标查看用量，点状态行右侧箭头查看 12 种 Agent 的活动、今日用量及可用额度。右键点图标或在面板右上角打开显示设置。
+- **左键点菜单栏图标**，查看今日 Token、近 7 天趋势和剩余额度。将指针移到曲线上可查看每天的用量，最右侧是今天。
+- **点状态行**，查看 12 种 Agent 的状态、今日用量及可用额度。等待处理的会话优先显示。
+- **右键点菜单栏图标**，打开「显示设置」。可以只看状态、只看额度轮播，或同时展示。轮播间隔可选 3、5、10、15 秒，切换提供商时宽度固定。
+- **选择状态图标**，可在卫星、红绿灯、灯泡、风车、齿轮、圆环、轨道、终端、脉冲和火箭之间切换。面板可跟随系统，或固定为浅色或深色。
 
-- 菜单栏可以显示状态文案、额度轮播或同时展示。内容左对齐，选好显示模式和状态图标后宽度固定。状态以 Run、Wait、Idle 和 Load 表示。轮播时厂商图标和数字在分隔点右侧一起上滑，短周期和周额度上下排列，间隔可选 3、5、10、15 秒。
-- 新安装默认使用「卫星」。蓝色圆环上的卫星随运行状态改变颜色和速度。右键点击菜单栏图标可在「显示设置」中预览并切换十款动态图标。红绿灯、灯泡、圆环、轨道、终端、脉冲和火箭用红、黄、绿分别表示执行、等待和就绪。火箭随状态改变尾焰与飞行速度。黑白风车和齿轮以转速区分三种状态。等待优先于执行。
-- 菜单栏和面板默认由 Core Animation 播放图标动画，状态变化时调整播放速度。关闭“图标动画”或打开系统的“减弱动态效果”可以暂停图标动画。桌面小组件展示同款图标的状态快照。
-- 曲线的最后一个点代表今天。将指针移到某一天可以查看该日的用量。已有历史区间内没有记录的日期按 0 处理，区间外未观测的日期留空。
-- 下拉面板每个厂商一行。外观支持跟随系统、浅色和深色。鼠标移到时间窗可查看 CLI 返回的重置时间。手动重置次数为 0 表示已用完，横线表示该 CLI 没有提供此项。
-- 在 macOS 桌面右键选择“编辑小组件”，搜索 Orbit。三个尺寸都按最近观测到的使用时间排列最多两家。缺少最近使用时间时按固定顺序补位。中号显示今日用量、较七天趋势首日的变化、七天趋势和额度。大号另有从周日开始的 16 周活动热力图和今日模型排行。累计活跃天数包括可读取的更早日期。状态会同步到三个尺寸。超过两分钟没有新快照时，状态改为显示上次更新时间。实际刷新由 WidgetKit 调度。
+<p align="center">
+  <img src="docs/assets/satellite.gif" width="384" alt="卫星在 Run、Wait、Idle 三种状态下的颜色和转速">
+</p>
+
+| 状态 | 含义 | 默认卫星图标 |
+| --- | --- | --- |
+| `Run` | 正在执行任务 | 橙红色，1.2 秒一圈 |
+| `Wait` | 可能需要审批或输入，部分工具在执行时也会报告这一状态 | 琥珀色，3 秒一圈 |
+| `Idle` | 未检测到活跃会话 | 绿色，6 秒一圈 |
+| `Load` | 正在读取初始数据 | — |
+
+黑白风车和齿轮用转速区分状态。关闭「图标动画」或开启 macOS「减弱动态效果」即可暂停动画。
+
+### 读懂额度
+
+Codex、Antigravity 和 Grok Build 各占一行。百分比表示**剩余**额度。提供商同时返回 5 小时和每周限额时，面板并排显示两个时间窗。将指针移到时间窗上可查看重置时间。「可重置」是剩余手动重置次数，0 表示已用完，横线表示 CLI 未提供数据。
+
+### 桌面小组件
+
+右键点桌面，选择「编辑小组件」，搜索 **Orbit**。三个尺寸均显示状态快照，优先展示最近使用的两家提供商。中号组件对比今天和七天趋势首日的用量。大号组件还显示 16 周活动热力图和今日模型排行，累计活跃天数可包含更早的记录。
+
+保持 Orbit 运行以更新快照。刷新时间由 WidgetKit 调度，超过两分钟没有新快照时，组件会显示上次更新时间。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/settings-dark.png">
+    <img src="docs/assets/settings-light.png" width="44%" alt="显示设置与十款状态图标">
+  </picture>
+  &nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/widget-large-dark.png">
+    <img src="docs/assets/widget-large-light.png" width="49%" alt="大号小组件与活动热力图、模型排行">
+  </picture>
+</p>
+
+<details>
+  <summary>查看小号和中号桌面小组件</summary>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/widget-small-dark.png">
+    <img src="docs/assets/widget-small-light.png" width="27%" alt="小号桌面小组件">
+  </picture>
+  &nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/widget-medium-dark.png">
+    <img src="docs/assets/widget-medium-light.png" width="58%" alt="中号桌面小组件">
+  </picture>
+</p>
+
+</details>
 
 ## 检查更新
 
-“显示设置”中的“自动检查更新”默认开启。启动时和每六小时比较一次版本，关闭后仍可以点“检查更新”。发现新版时，面板下方提供查看入口。不会自动下载、安装、覆盖或运行候选应用。
+Orbit 默认在启动时及之后每六小时检查一次 [GitHub 正式版](https://github.com/chenshanghu749-beep/orbit/releases)。在「显示设置」中可关闭「自动检查更新」或手动点「检查更新」。有新版时，面板会显示发布页入口，由你决定何时下载安装。
 
-- 本机开发时可运行一次 `./build.sh --register-local-updates`，将本项目 `out/Orbit.app` 的路径登记到本机应用数据目录的 `local-build.txt`。后续普通构建沿用此位置。比较应用标识与三段版本号，版本相同时比较构建号。点击本机新版会在访达中显示对应文件。
-- 公开更新源为 [独立仓库的 GitHub Releases](https://github.com/chenshanghu749-beep/orbit/releases)，使用 [latest release API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) 查询稳定版，版本标签格式为 `vX.Y.Z`，只接受同一仓库对应版本的 HTTPS 详情页。404 显示暂无公开版本，联网异常和本地比较结果分别提示。请求不带账户凭据、会话信息或本机路径。
+Orbit 使用 [latest release API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) 查询稳定版，版本标签格式为 `vX.Y.Z`，只接受同一仓库对应版本的 HTTPS 详情页。404 显示暂无公开版本，联网异常和本地比较结果分别提示。请求不带账户凭据、会话信息或本机路径。
 
-## 数据来源
+## 数据来源与限制
+
+Orbit 汇总本地记录。极短的请求、日志格式变化和文件同步延迟都可能影响读数。计费以提供商账单为准。
+
+<details>
+  <summary>查看各 Agent 的状态判断、Token 统计和额度查询方式</summary>
 
 | 项目 | 来源与边界 |
 | --- | --- |
@@ -55,31 +142,54 @@ open "out/Orbit.app"
 
 Grok Build 有数据时约每三分钟查询，失败后约五分钟重试，需订阅、团队托管或缺少受信任目录时改为每小时检查。可手动刷新。无有效数值时保留主面板的原因提示，跳过额度轮播与组件名额。账户鉴权由各自的 CLI 处理。
 
-Grok 两种数据格式的测试依据包括本机 CLI 帮助和公开的 [CLI 输出样例](https://github.com/steipete/CodexBar/blob/main/Tests/CodexBarTests/GrokUsageCommandTests.swift)与 [ACP 响应样例](https://github.com/steipete/CodexBar/blob/main/Tests/CodexBarTests/GrokACPUnknownUsageTests.swift)。CLI 版本或终端界面变化可能影响识别。
+Grok 两种数据格式的测试依据包括本机 CLI 帮助和公开的 [CLI 输出样例](https://github.com/steipete/CodexBar/blob/main/Tests/CodexBarTests/GrokUsageCommandTests.swift) 与 [ACP 响应样例](https://github.com/steipete/CodexBar/blob/main/Tests/CodexBarTests/GrokACPUnknownUsageTests.swift)。CLI 版本或终端界面变化可能影响识别。
 
-查询额度需本机 CLI 已安装并登录。没有证据的字段显示横线。状态反映本地事件，Wait 也可能是工具执行中。命令处理超时后会停止本应用创建的查询进程。会话默认位于 `~/.codex/sessions`，也支持进程环境中的绝对路径 `CODEX_HOME`。超过 1 MiB 的单行或包含损坏数据的记录可能被忽略，旧日期目录新出现的会话最长约一分钟后发现。用量用于本机观察，不能替代提供商账单。
+查询额度需本机 CLI 已安装并登录。没有证据的字段显示横线。状态反映本地事件，Wait 也可能是工具执行中。命令处理超时后会停止本应用创建的查询进程。会话默认位于 `~/.codex/sessions`，也支持进程环境中的绝对路径 `CODEX_HOME`。超过 1 MiB 的单行或包含损坏数据的记录可能被忽略，旧日期目录新出现的会话最长约一分钟后发现。
 
-## 工程与存储
+</details>
 
-- `App/` 提供菜单栏、界面、偏好及刷新调度。状态图标为原生绘制，风车和齿轮使用原版形状及转速，并适配黑白显示。
-- `Readers/` 提供本机会话增量读取和 CLI 查询。
-- `Shared/` 定义本应用和扩展使用的展示数据格式。扩展通过只读沙盒例外访问专用目录。厂商标识取自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，许可证位于 `Project/LobeIcons-LICENSE.txt`。
-- `Widget/` 提供三个 WidgetKit 尺寸。`Project/` 存放打包配置，`Tooling/Icon.swift` 将 `Project/Orbit.png` 打包为多尺寸的 `Orbit.icns`。
-- 主应用标识为 `io.github.chenshanghu749beep.AgentPulseNext`，扩展标识为 `io.github.chenshanghu749beep.AgentPulseNext.Glance`。
-- 应用用自己的偏好域保存显示设置。仅向 `~/Library/Application Support/Agent Pulse Next/glance.json` 发布状态、图标、最近七日曲线、112 天用量、今日各模型用量、额度及时间。快照权限为 0600，不包含消息、工具参数、登录凭据或会话标题。
-- 这是一个独立 Git 仓库，构建时无需访问同级项目。未提供路由切换、账号导入、配置迁移、自动安装或后台开机启动功能。
+## 隐私与兼容性
 
-## 检查
+账户登录由各自的 CLI 处理。Orbit 将状态、图标、额度、用量历史、模型汇总和时间写入 `~/Library/Application Support/Agent Pulse Next/glance.json`。文件权限为 `0600`，只有当前用户可以读写。小组件扩展对该目录只有读取权限。快照不包含消息、工具参数、会话标题或登录凭据。
+
+Orbit 原名 Agent Pulse Next，沿用之前的应用标识、数据目录和小组件标识，以保留菜单栏位置、显示偏好和已添加的小组件。Orbit 是独立项目，无需安装 Agent Pulse。
+
+## 构建与测试
+
+在 Apple 芯片 Mac 上安装带 Swift 6 的 Command Line Tools，在仓库根目录执行以下命令。
+
+```sh
+./build.sh
+open "out/Orbit.app"
+```
+
+运行 `./package.sh` 可重新构建并在 `out/release/` 生成 DMG 和 `SHA256SUMS.txt`。构建脚本对应用和扩展使用临时签名。
 
 ```sh
 ./test.sh
-./test.sh --live
-"out/Orbit.app/Contents/MacOS/Orbit" --inspect
 codesign --verify --strict --deep "out/Orbit.app"
 ```
 
-默认测试使用合成数据与临时文件，检查十款图标在三种状态下的 2,160 帧。原生菜单栏、面板及组件预览写在 `out/`。带 `--live` 时额外核验本机用量、状态、三个额度 CLI 和 GitHub 正式版检查。`--inspect` 一次性执行实际读取和快照构造，仅报告字段是否可用，不创建菜单栏项目或写入组件快照。基础额度查询失败时返回非零退出码。Grok 的订阅限制及诊断单独输出。
+默认测试使用合成数据和临时文件，覆盖十款图标在三种状态下的 2,160 帧动画以及三种尺寸的小组件。预览写入 `out/`。运行 `./test.sh --live` 可额外核验本机会话、额度 CLI 和 GitHub 版本检查。运行 `out/Orbit.app/Contents/MacOS/Orbit --inspect` 可一次性检查数据是否可读，不创建菜单栏图标或写入组件快照。
 
-扩展使用 `_NSExtensionMain` 作为启动入口。验证安装时，除签名和注册检查外，还应在桌面图库中实际搜索名称并添加组件，确认可以读取本机数据。
+本机开发时可运行一次 `./build.sh --register-local-updates`，将本项目 `out/Orbit.app` 的路径登记到本机应用数据目录的 `local-build.txt`。后续普通构建沿用此位置。比较应用标识与三段版本号，版本相同时比较构建号。点击本机新版会在访达中显示对应文件。
 
-构建脚本生成本地临时签名的应用包，未进行 Developer ID 公证或发布。
+### 工程与署名
+
+- `App/` 提供菜单栏、界面、偏好及刷新调度。状态图标为原生绘制，风车和齿轮使用原版形状及转速，并适配黑白显示。
+- `Readers/` 提供本机会话增量读取和 CLI 查询。
+- `Shared/` 定义本应用和扩展使用的展示数据格式。扩展通过只读沙盒例外访问专用目录。厂商标识取自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，见[随附的 MIT 许可证](Project/LobeIcons-LICENSE.txt)。
+- `Widget/` 提供三个 WidgetKit 尺寸。`Project/` 存放打包配置，`Tooling/Icon.swift` 将 `Project/Orbit.png` 打包为多尺寸的 `Orbit.icns`。
+- 主应用标识为 `io.github.chenshanghu749beep.AgentPulseNext`，扩展标识为 `io.github.chenshanghu749beep.AgentPulseNext.Glance`。
+
+## 支持项目
+
+如果 Orbit 对你有帮助，可以通过微信支持项目的持续维护。
+
+<details>
+  <summary>点击展开微信收款码</summary>
+
+  <p align="center">
+    <img src="docs/assets/wechat-pay.jpg" width="320" alt="支持 Orbit 的微信收款码">
+  </p>
+</details>
