@@ -50,6 +50,11 @@ struct Options: Codable, Equatable {
         get { checkUpdates ?? true }
         set { checkUpdates = newValue }
     }
+    var cursorUsage: Bool?
+    var cursorEnabled: Bool {
+        get { cursorUsage ?? false }
+        set { cursorUsage = newValue }
+    }
     static let periods = [3, 5, 10, 15]
     static let key = "next.preferences.1"
 
@@ -189,6 +194,7 @@ struct Rollup {
     var otherBudgets = [Budget]()
     var grokNotice: String?
     var grokQuerying = false
+    var cursorNotice: String?
 
     func rows() -> [Budget] {
         // Distinct CLI pools have independent limits. Keep a single Gemini row when available.
@@ -196,6 +202,7 @@ struct Rollup {
         if grokQuerying || grokNotice != nil || groups.contains(where: { $0.source == "Grok Build" }) {
             order.append("Grok Build")
         }
+        if cursorNotice != nil { order.append("Cursor") }
         let available = groups + otherBudgets
         for item in available where !order.contains(item.source) { order.append(item.source) }
         return order.map { name in
@@ -207,6 +214,7 @@ struct Rollup {
             switch name {
             case "Codex": activity = work.latest
             case "Grok Build": activity = work.others["grok"]?.latest
+            case "Cursor": activity = work.others["cursor"]?.latest
             case "Antigravity":
                 activity = [work.antigravity.latest, agyUsageTime, entry?.activity].compactMap { $0 }.max()
             default: activity = entry?.activity
@@ -218,7 +226,7 @@ struct Rollup {
 
     func recent() -> [Budget] {
         let available = rows().filter {
-            !$0.limits.isEmpty || ($0.source != "Grok Build" && $0.activity != nil)
+            !$0.limits.isEmpty || ($0.source != "Grok Build" && $0.source != "Cursor" && $0.activity != nil)
         }
         return available.enumerated().sorted { a, b in
             let x = a.element.activity ?? .distantPast

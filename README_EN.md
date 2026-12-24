@@ -70,6 +70,8 @@ Requires **macOS 14 or later** on a Mac with **Apple silicon**. The app uses Sim
 
 Install and sign in to the relevant CLI on this Mac. Under **剩余额度**, each row shows a provider’s **remaining** quota, with five-hour and weekly limits side by side when available. Hover over a window for the exact reset time. **可重置** shows the number of manual resets left. A zero means you’ve used them all. A dash means the CLI didn’t report a value.
 
+**Cursor** activity detection works locally. To see plan quota and today's tokens, sign in with `cursor-agent login`, open **Agent 活动** (Agent activity), and turn on **联网查询 Cursor 用量** at the bottom. A desktop sign-in alone is insufficient. If the CLI login expires, sign in again and click refresh in the main panel.
+
 ### Desktop widgets
 
 Right-click the desktop, choose **Edit Widgets**, then search for **Orbit**. All three sizes show a snapshot of the current status and prioritize up to two providers by recent activity. The medium widget compares today’s usage with the first day of the seven-day chart. The large widget adds a 16-week activity grid and today’s top models. The active-day count can include earlier history.
@@ -123,12 +125,13 @@ Orbit can miss brief requests or changes in CLI output formats. Check your provi
 | Claude Code and Gemini CLI | Reads local session records and tool events. Repeated Claude message updates count once. Gemini supports JSON and JSONL. |
 | OpenCode and Hermes | Reads local SQLite databases. OpenCode records usage per message. Hermes assigns usage to the last activity for each model in a session, which can shift counts across midnight. |
 | Pi and Oh My Pi | Reads local JSONL events, including model and cache usage, and accounts for branches and duplicate records. |
-| Cursor, GitHub Copilot, and Kiro | Infers activity from local turns, file changes, and commands. Kiro also has a local token table. Cursor and Copilot token counts require the optional history file. |
+| Cursor, GitHub Copilot, and Kiro | Infers activity from local turns, file changes, and commands. Kiro also has a local token table. Copilot tokens and past days of Cursor usage require the optional history file. |
 
 ### Quota sources
 
 - **Codex** — Orbit queries `account/rateLimits/read` through `codex app-server --stdio` about once a minute. If that fails, it can display a timestamped session snapshot up to 30 minutes old. Expired windows are dropped. Snapshots cannot supply manual reset counts.
 - **Antigravity** — Only `agy usage --json` supplies quotas. Orbit prefers the Gemini pool and otherwise uses the first valid pool. It never adds pools together. CLI metadata and `agy conversations list` supply activity times.
+- **Cursor** — When enabled, Orbit queries the CLI account's current billing cycle and token totals since local midnight about every three minutes. It uses the reported plan percentage or, if absent, included spend divided by the plan limit. On-demand spending is excluded. Daily input, output, cache read and cache write tokens can still appear when plan data is missing. The larger of the online and historical daily counts is used.
 - **Grok Build** — Orbit tries `grok usage --json`, then the billing query in `grok agent stdio`. As a fallback, it can run the dashboard’s `/usage` command in a separate terminal session inside an already trusted directory. It leaves existing terminals alone, never approves trust prompts, and discards terminal output. If no quota is available, the main panel explains why and the quota carousel and widgets skip Grok.
 
 Grok refreshes roughly every three minutes, every five minutes after errors, or hourly for plan or directory restrictions. Click refresh to retry sooner.
@@ -143,7 +146,9 @@ Days with no records inside the observed range count as zero. Dates outside that
 
 ## Privacy and compatibility
 
-Each CLI handles its own authentication. Orbit writes the widget snapshot to `~/Library/Application Support/Agent Pulse Next/glance.json` with owner-only permissions (`0600`). It contains the status, icon, quota windows, usage history, model totals, and timestamps. It excludes messages, tool arguments, session titles, and login credentials. The widget extension has read-only access to this directory.
+Each CLI handles sign-in. Only when **联网查询 Cursor 用量** is enabled does Orbit read the Cursor CLI access token from macOS Keychain. It uses it only for `GetCurrentPeriodUsage` and `GetAggregatedUsageEvents` at `https://api2.cursor.sh`. Orbit never saves the token, reads the refresh token, or decrypts the desktop login. Turning the switch off stops queries. Changes to Cursor's endpoints may affect availability.
+
+Orbit writes the widget snapshot to `~/Library/Application Support/Agent Pulse Next/glance.json` with owner-only permissions (`0600`). It contains the status, icon, quota windows, usage history, model totals, and timestamps. It excludes messages, tool arguments, session titles, and login credentials. The widget extension has read-only access to this directory.
 
 Orbit was previously called Agent Pulse Next. It keeps the original data directory and bundle identifiers so upgrades preserve menu bar placement, display preferences, and existing widgets.
 

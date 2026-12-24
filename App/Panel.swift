@@ -55,7 +55,11 @@ struct Panel: View {
             Divider().opacity(0.48)
             HStack(spacing: 6) {
                 if monitor.listingAgents {
-                    Text("— 暂无数据   ·   额度显示剩余百分比")
+                    Text("— 暂无数据")
+                    Spacer()
+                    Toggle("联网查询 Cursor 用量", isOn: $monitor.options.cursorEnabled)
+                        .toggleStyle(.switch).controlSize(.small)
+                        .help("使用钥匙串中的 Cursor CLI 登录向 Cursor 查询套餐剩余额度和今日 Token。关闭后停止查询。")
                 } else if monitor.editing {
                     Text("v" + VersionCheck.installed).monospacedDigit()
                     if monitor.versionCheck.available != nil { updateLink }
@@ -204,6 +208,10 @@ struct Panel: View {
                                     Text("\(limit.label)  \(limit.percent)%").font(.system(size: 10.5, weight: .medium))
                                 }
                             }
+                        } else if key == "cursor", let note = info.cursorNotice {
+                            Text(note == CursorUsage.Issue.login.rawValue ? "请登录 CLI" : note)
+                                .font(.system(size: 10)).foregroundStyle(.secondary)
+                                .minimumScaleFactor(0.8).help(note)
                         } else if key == "grok", quota != nil {
                             let label = info.grokQuerying ? "读取中…" :
                                 (info.grokNotice == GrokAllowance.Issue.subscription.rawValue ? "需 SuperGrok" : "暂无额度")
@@ -240,8 +248,11 @@ struct Panel: View {
             }
             .frame(width: 115, alignment: .leading)
             if row.limits.isEmpty {
-                let note = row.source == "Grok Build" ?
-                    (info.grokQuerying ? "读取中…" : info.grokNotice) : monitor.diagnostics[row.source]
+                let note = switch row.source {
+                case "Grok Build": info.grokQuerying ? "读取中…" : info.grokNotice
+                case "Cursor": info.cursorNotice
+                default: monitor.diagnostics[row.source]
+                }
                 Text(note ?? (monitor.refreshing ? "读取中…" : "暂无额度"))
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)

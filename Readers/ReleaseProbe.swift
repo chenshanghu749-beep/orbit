@@ -126,44 +126,15 @@ struct ReleaseProbe: Sendable {
         return (.checked, Candidate(version: version, release: Release(version: name, build: nil, url: url)))
     }
 
-    private final class NoRedirect: NSObject, URLSessionTaskDelegate {
-        func urlSession(_ session: URLSession, task: URLSessionTask,
-                        willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
-                        completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-            completionHandler(nil)
-        }
-    }
-
     private static func requestRelease(_ request: URLRequest) async throws -> (status: Int, data: Data) {
         do {
-            return try await queryGitHub(request)
+            return try await ReaderHTTP.fetch(request, byteLimit: byteLimit)
         } catch let error as URLError where [.timedOut, .cannotConnectToHost, .cannotFindHost].contains(error.code) {
             // Some macOS networking configurations make only one transport
             // available. Do not retry server responses, redirects or TLS errors.
             try Task.checkCancellation()
             return try await systemCurl()
         }
-    }
-
-    private static func queryGitHub(_ request: URLRequest) async throws -> (status: Int, data: Data) {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForResource = 5
-        config.httpShouldSetCookies = false
-        config.httpCookieStorage = nil
-        config.urlCredentialStorage = nil
-        config.urlCache = nil
-        let session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-        let (bytes, response) = try await session.bytes(for: request)
-        guard let http = response as? HTTPURLResponse, http.url == endpoint else { throw URLError(.badServerResponse) }
-        guard http.statusCode == 200 else { return (http.statusCode, Data()) }
-        guard http.expectedContentLength <= byteLimit else { throw URLError(.dataLengthExceedsMaximum) }
-        var data = Data()
-        for try await byte in bytes {
-            guard data.count < byteLimit else { throw URLError(.dataLengthExceedsMaximum) }
-            data.append(byte)
-        }
-        return (http.statusCode, data)
     }
 
     private static func systemCurl() async throws -> (status: Int, data: Data) {

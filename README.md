@@ -70,7 +70,9 @@
 
 ### 读懂额度
 
-Codex、Antigravity 和 Grok Build 各占一行。百分比表示**剩余**额度。提供商同时返回 5 小时和每周限额时，面板并排显示两个时间窗。将指针移到时间窗上可查看重置时间。「可重置」是剩余手动重置次数，0 表示已用完，横线表示 CLI 未提供数据。
+Codex、Antigravity、Grok Build 和已开启查询的 Cursor 各占一行。百分比表示**剩余**额度。提供商同时返回 5 小时和每周限额时，面板并排显示两个时间窗。将指针移到时间窗上可查看重置时间。「可重置」是剩余手动重置次数，0 表示已用完，横线表示 CLI 未提供数据。
+
+**Cursor** 默认只检测本地活动。要查看套餐额度和今日 Token，请在终端运行 `cursor-agent login` 登录 Cursor CLI，再点开 Orbit 的「Agent 活动」，开启底部的「联网查询 Cursor 用量」。如果登录已过期，重新登录后点主面板的刷新按钮。仅登录 Cursor 桌面版无法启用这项查询。
 
 ### 桌面小组件
 
@@ -135,12 +137,13 @@ Orbit 汇总本地记录。极短的请求、日志格式变化和文件同步�
 | Claude Code 与 Gemini CLI | 从本地会话中读取调用、工具事件及用量。Claude 同一消息更新只计一次，Gemini 支持 JSON 与 JSONL。超过两分钟未更新的执行标记自动清除。 |
 | OpenCode 与 Hermes | 只读本机 SQLite。OpenCode 按消息，Hermes 按会话下各模型最后使用时间归集，跨日会话可能有日期偏差。 |
 | Pi 与 Oh My Pi | 从本地 JSONL 提取模型、输入输出及缓存用量，处理分支和重复记录，按事件推断等待或运行。 |
-| Cursor、GitHub Copilot、Kiro | 按回合、活跃文件及明确的非交互命令检测状态。Cursor 按最后用户事件和 45 秒内的修改时间估计，另两种工具未完成的回合按两分钟超时。Kiro 同时读取本地 Token 表。Cursor 和 Copilot 仅在历史日历提供用量时显示对应计数。 |
+| Cursor、GitHub Copilot、Kiro | 按回合、活跃文件及明确的非交互命令检测状态。Cursor 按最后用户事件和 45 秒内的修改时间估计，另两种工具未完成的回合按两分钟超时。Kiro 同时读取本地 Token 表。Copilot 用量和 Cursor 往日用量来自可选历史日历。 |
+| Cursor 额度与用量 | 开启联网查询后，约每三分钟从 Cursor Dashboard 读取 CLI 账户的当前计费周期和本地零点至今的 Token 汇总。优先使用套餐已用百分比，缺失时才使用套餐内消耗与限额，不计额外按量付费。今日用量含输入、输出和缓存读写，与同来源的历史日历取较大值。接口未返回有效套餐时显示提示，仍可显示今日用量。 |
 | Codex 额度 | 每分钟通过本机 `codex app-server --stdio` 查询 `account/rateLimits/read`。实时数据缺失时允许使用 30 分钟内的 Codex 会话快照，标注快照时间，过期窗口自动剔除。快照不推算可重置次数。 |
 | Antigravity | 额度只取 `agy usage --json`，会话时间由 `agy conversations list` 和 CLI 元数据补充。优先展示 Gemini 额度池，缺失时使用返回的第一个有效池。不同额度池不相加。活动时间精确至分钟。 |
 | 最近使用排序 | 按会话活动时间排序。刷新或修改界面偏好不会伪造使用记录。 |
 
-Grok Build 有数据时约每三分钟查询，失败后约五分钟重试，需订阅、团队托管或缺少受信任目录时改为每小时检查。可手动刷新。无有效数值时保留主面板的原因提示，跳过额度轮播与组件名额。账户鉴权由各自的 CLI 处理。
+Grok Build 有数据时约每三分钟查询，失败后约五分钟重试，需订阅、团队托管或缺少受信任目录时改为每小时检查。可手动刷新。无有效数值时保留主面板的原因提示，跳过额度轮播与组件名额。
 
 Grok 两种数据格式的测试依据包括本机 CLI 帮助和公开的 [CLI 输出样例](https://github.com/steipete/CodexBar/blob/main/Tests/CodexBarTests/GrokUsageCommandTests.swift) 与 [ACP 响应样例](https://github.com/steipete/CodexBar/blob/main/Tests/CodexBarTests/GrokACPUnknownUsageTests.swift)。CLI 版本或终端界面变化可能影响识别。
 
@@ -150,7 +153,9 @@ Grok 两种数据格式的测试依据包括本机 CLI 帮助和公开的 [CLI �
 
 ## 隐私与兼容性
 
-账户登录由各自的 CLI 处理。Orbit 将状态、图标、额度、用量历史、模型汇总和时间写入 `~/Library/Application Support/Agent Pulse Next/glance.json`。文件权限为 `0600`，只有当前用户可以读写。小组件扩展对该目录只有读取权限。快照不包含消息、工具参数、会话标题或登录凭据。
+账户登录由各自的 CLI 处理。只有开启「联网查询 Cursor 用量」后，Orbit 才从 macOS 钥匙串读取 Cursor CLI 的访问令牌，仅用于请求 `https://api2.cursor.sh` 的 `GetCurrentPeriodUsage` 和 `GetAggregatedUsageEvents`。Orbit 不保存令牌，不读取刷新令牌或解密桌面版登录数据。关闭开关即停止查询。Cursor 接口变更可能影响读取。
+
+Orbit 将状态、图标、额度、用量历史、模型汇总和时间写入 `~/Library/Application Support/Agent Pulse Next/glance.json`。文件权限为 `0600`，只有当前用户可以读写。小组件扩展对该目录只有读取权限。快照不包含消息、工具参数、会话标题或登录凭据。
 
 Orbit 原名 Agent Pulse Next，沿用之前的应用标识、数据目录和小组件标识，以保留菜单栏位置、显示偏好和已添加的小组件。Orbit 是独立项目，无需安装 Agent Pulse。
 
