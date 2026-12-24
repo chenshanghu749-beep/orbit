@@ -354,7 +354,8 @@ final class Console: ObservableObject {
     func report(now: Date) -> DeskReport {
         let sameDay = data.sampleDay.map { Calendar.current.isDate($0, inSameDayAs: now) } == true
         return DeskReport(stamp: now, headline: data.work.headline,
-                   badge: Beacon.png(options.face, data.work.lamp), series: data.samples(at: now),
+                   badge: Beacon.png(options.face, data.work.lamp, sampled: data.work.sampled),
+                   series: data.samples(at: now),
                    budgets: data.recent(), activityDays: sameDay ? data.activityDays : [],
                    leaders: sameDay ? data.leaders : [:], activeDayCount: sameDay ? data.activeDayCount : nil,
                    grokSnapshotModels: sameDay ? data.grokSnapshotModels : nil)

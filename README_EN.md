@@ -18,9 +18,9 @@
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-22252a?logo=apple&amp;logoColor=white">
 </p>
 <p align="center">
-  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.2/Orbit-0.8.2-arm64.dmg"><strong>Download Orbit v0.8.2 · Apple silicon</strong></a>
+  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.3/Orbit-0.8.3-arm64.dmg"><strong>Download Orbit v0.8.3 · Apple silicon</strong></a>
   · <a href="https://github.com/chenshanghu749-beep/orbit/releases/latest">Latest release</a>
-  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.2/SHA256SUMS.txt">SHA-256</a>
+  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.3/SHA256SUMS.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -42,9 +42,9 @@
 
 Requires **macOS 14 or later** on a Mac with **Apple silicon**. The app uses Simplified Chinese, with English status labels in the menu bar.
 
-1. Download [Orbit-0.8.2-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.2/Orbit-0.8.2-arm64.dmg). To check the download, save [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.2/SHA256SUMS.txt) beside the DMG and run `shasum -a 256 -c SHA256SUMS.txt` in that folder.
+1. Download [Orbit-0.8.3-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.3/Orbit-0.8.3-arm64.dmg). To check the download, save [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.3/SHA256SUMS.txt) beside the DMG and run `shasum -a 256 -c SHA256SUMS.txt` in that folder.
 2. Quit Orbit or Agent Pulse Next if it’s running. Open the DMG and drag **Orbit.app** to **Applications**.
-3. Launch Orbit from Applications. Click the blue ring in the menu bar. For plan quotas, sign in to the relevant CLI on this Mac.
+3. Launch Orbit from Applications. Click the Orbit icon in the menu bar. For plan quotas, sign in to the relevant CLI on this Mac.
 
 > The app is signed ad hoc, without a Developer ID signature or Apple notarization. macOS may block the first launch. Check the source and checksum, then see [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445).
 
@@ -54,18 +54,24 @@ Requires **macOS 14 or later** on a Mac with **Apple silicon**. The app uses Sim
 - **Click the status row** to open **Agent 活动** (Agent activity). Its 11 rows show status, daily tokens, and available quotas, with waiting sessions first. Cursor and Grok Build share one row with the Cursor icon and the **Grok Build** name.
 - **Right-click the icon** to open **显示设置** (Display settings). Under **菜单栏内容**, choose status text (**状态文案**), rotating quotas (**额度轮播**), or both (**同时展示**). Providers rotate every 3, 5, 10, or 15 seconds without changing the item’s width.
 - **Choose the time label** next to the percentage. **额度周期** (default) shows the quota period, such as `7d 75%`. **重置时间** shows the time until reset in the same space, such as `3d 75%`. Orbit shows hours (e.g. `5h`) under a day and minutes (e.g. `45m`) under an hour. The last minute shows `1m`. A dash means the reset time is missing or has passed.
-- **Choose one of ten icons** under **状态图标**. The default is **卫星** (Satellite). Turn off **图标动画** or enable Reduce Motion in macOS to pause animations. Under **面板外观**, choose the system appearance, light mode, or dark mode.
+- **Choose one of 10 icons** under **状态图标**. The default is **卫星** (Satellite). Hover over an icon to preview Run, Wait, and Idle for two seconds each. Click to change the menu bar icon. Under **面板外观**, choose the system appearance, light mode, or dark mode.
 
 <p align="center">
-  <img src="docs/assets/satellite.gif" width="384" alt="Satellite speed and color for Run, Wait, and Idle">
+  <img src="docs/assets/satellite.gif" width="384" alt="Satellite shows a stationary blue ring for Load, a fast orbit for Run, a slower orbit for Wait, and a white checkmark on green for Idle">
 </p>
 
 | Status | What it means | Satellite |
 | --- | --- | --- |
-| `Run` | An agent is working | Red-orange, one orbit every 1.2 seconds |
-| `Wait` | An agent may need approval or input. Some tools also report this state while running. | Amber, one orbit every 3 seconds |
-| `Idle` | No active session detected | Green, one orbit every 6 seconds |
-| `Load` | Orbit is reading its first samples | — |
+| `Load` | Orbit is reading its first samples | Stationary blue ring |
+| `Run` | An agent is working | A red-orange dot circles the ring every 1.2 seconds |
+| `Wait` | An agent may need approval or input. Some tools also report this state while running. | An amber dot circles the ring every 3 seconds |
+| `Idle` | No active session detected | Stationary white checkmark on green |
+
+When the status changes from Run or Wait to Idle, Orbit draws the checkmark once and leaves it in place. If the first reading is Idle, the checkmark appears immediately. The checkmark alone cannot tell you whether a task succeeded.
+
+The satellite uses the blue ring from the Orbit app icon. The monochrome rocket points up and to the right as it spins around its nose-to-tail axis. One turn takes about 1 second in Run, 2.2 seconds in Wait, and 5.3 seconds in Idle. The nozzle shows three, two, and one exhaust lines respectively. Other options include traffic lights, a light bulb, a pinwheel, gears, a terminal, an equalizer, bouncing balls, and a pixel bunny.
+
+If you used Ring (圆环), Orbit (轨道), or Pulse (脉冲) in v0.8.2, the upgrade selects Satellite and keeps your other display preferences. Icon animations now follow the macOS Reduce Motion setting. The separate animation switch has been removed.
 
 ### Reading quotas
 
@@ -86,7 +92,7 @@ Keep Orbit running to refresh the data. WidgetKit schedules updates. After two m
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/settings-dark.png">
-    <img src="docs/assets/settings-light.png" width="44%" alt="Display settings and ten status icons">
+    <img src="docs/assets/settings-light.png" width="44%" alt="Display settings and 10 status icons">
   </picture>
   &nbsp;
   <picture>
@@ -173,7 +179,7 @@ Run `./package.sh` to rebuild and create a DMG and `SHA256SUMS.txt` in `out/rele
 codesign --verify --strict --deep "out/Orbit.app"
 ```
 
-The default tests use synthetic data and temporary files. They check 2,160 animation frames across ten icons and three states, and write menu bar, panel, and widget previews to `out/`.
+The default tests use synthetic data and temporary files. They check 72 frames per icon in each of three states (Run, Wait, and Idle), for a total of 2,160 frames across 10 icons. They also cover all three widget sizes and write menu bar, panel, and widget previews to `out/`.
 
 For optional checks against local sessions, installed CLIs, and GitHub, run `./test.sh --live`. To report data availability once without opening a menu item or writing a widget snapshot, run `out/Orbit.app/Contents/MacOS/Orbit --inspect`.
 

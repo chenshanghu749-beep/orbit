@@ -51,6 +51,27 @@ struct MenuChecks {
         player.show(.rocket, .clear, moving: false)
         precondition(sprite.animation(forKey: "playback") == nil && sprite.contents != nil)
 
+        player.show(.satellite, .clear, moving: true, sampled: false)
+        precondition(sprite.animation(forKey: "playback") == nil)
+        player.show(.satellite, .clear, moving: true)
+        precondition(sprite.animation(forKey: "playback") == nil, "Initial sampling must not animate completion")
+        for state in [Lamp.working, .pending] {
+            player.show(.satellite, state, moving: true)
+            precondition(sprite.animation(forKey: "playback")!.repeatCount.isInfinite)
+            player.show(.satellite, .clear, moving: true)
+            let finish = sprite.animation(forKey: "playback")!
+            precondition(finish.repeatCount == 0 && finish.duration == 16.0 / 30)
+            player.show(.satellite, .clear, moving: true)
+            precondition(sprite.animation(forKey: "playback")!.beginTime == finish.beginTime)
+        }
+        player.show(.satellite, .working, moving: true)
+        precondition(sprite.animation(forKey: "playback")!.repeatCount.isInfinite)
+        player.show(.satellite, .clear, moving: false)
+        precondition(sprite.animation(forKey: "playback") == nil)
+        player.show(.rocket, .working, moving: true)
+        player.show(.satellite, .clear, moving: true)
+        precondition(sprite.animation(forKey: "playback") == nil, "Changing icons must not signal completion")
+
         let samples: [(Face, ReadingMode, Workload, Budget?)] = [
             (.satellite, .both, working, codex),
             (.satellite, .both, waiting, weekly),
@@ -64,11 +85,12 @@ struct MenuChecks {
             (.cogs, .carousel, working, codex),
             (.cogs, .carousel, waiting, weekly),
             (.cogs, .carousel, ready, hourly),
-            (.halo, .activity, ready, nil),
-            (.halo, .activity, waiting, nil),
-            (.orbit, .both, ready, codex),
+            (.equalizer, .activity, ready, nil),
+            (.bounce, .activity, waiting, nil),
+            (.bunny, .both, ready, codex),
             (.terminal, .carousel, working, ag),
-            (.wave, .both, waiting, hourly),
+            (.rocket, .both, ready, hourly),
+            (.rocket, .both, waiting, hourly),
             (.rocket, .both, working, ag)
         ]
         try preview(samples.map { face, mode, work, budget in

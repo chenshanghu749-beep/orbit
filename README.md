@@ -18,9 +18,9 @@
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-22252a?logo=apple&amp;logoColor=white">
 </p>
 <p align="center">
-  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.2/Orbit-0.8.2-arm64.dmg"><strong>下载 Orbit v0.8.2 · Apple 芯片</strong></a>
+  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.3/Orbit-0.8.3-arm64.dmg"><strong>下载 Orbit v0.8.3 · Apple 芯片</strong></a>
   · <a href="https://github.com/chenshanghu749-beep/orbit/releases/latest">最新版本</a>
-  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.2/SHA256SUMS.txt">SHA-256</a>
+  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.3/SHA256SUMS.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -42,9 +42,9 @@
 
 适用于配备 **Apple 芯片** 的 Mac，需 **macOS 14 或更高版本**。应用界面以简体中文为主，菜单栏使用英文状态词。
 
-1. 下载 [Orbit-0.8.2-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.2/Orbit-0.8.2-arm64.dmg)。如需校验，将 [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.2/SHA256SUMS.txt) 放在同一目录，再在该目录运行 `shasum -a 256 -c SHA256SUMS.txt`。
+1. 下载 [Orbit-0.8.3-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.3/Orbit-0.8.3-arm64.dmg)。如需校验，将 [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.3/SHA256SUMS.txt) 放在同一目录，再在该目录运行 `shasum -a 256 -c SHA256SUMS.txt`。
 2. 退出正在运行的 Orbit 或 Agent Pulse Next。打开 DMG，将 **Orbit.app** 拖到 **Applications（应用程序）**。
-3. 从「应用程序」启动 Orbit，点击菜单栏的蓝色卫星图标。要查看套餐额度，请先在这台 Mac 上登录相应的 CLI。
+3. 从「应用程序」启动 Orbit，点击菜单栏中的 Orbit 图标。要查看套餐额度，请先在这台 Mac 上登录相应的 CLI。
 
 > 安装包中的应用采用临时签名，未经 Developer ID 签名或 Apple 公证。首次打开时 macOS 可能会阻止运行。请先核对来源和校验值，再参阅 [Apple 的安全打开指南](https://support.apple.com/zh-cn/102445)。
 
@@ -54,20 +54,24 @@
 - **点状态行**，查看「Agent 活动」中的 11 行状态、今日用量和可用额度。等待处理的会话优先显示。Cursor 和 Grok Build 共用一行，显示 Cursor 图标和 **Grok Build** 名称。
 - **右键点菜单栏图标**，打开「显示设置」。可以只看状态、只看额度轮播，或同时展示。轮播间隔可选 3、5、10、15 秒，切换提供商时宽度固定。
 - **切换额度时间**。默认「额度周期」显示 `7d 75%`。选择「重置时间」后，同一位置显示 `3d 75%`，表示还有 3 天重置。不到一天显示小时（如 `5h`），不到一小时显示分钟（如 `45m`），最后一分钟显示 `1m`。重置时间未知或已过期时显示 `—`。
-- **选择状态图标**，可在卫星、红绿灯、灯泡、风车、齿轮、圆环、轨道、终端、脉冲和火箭之间切换。面板可跟随系统，或固定为浅色或深色。
+- **选择状态图标**，共 10 款，默认使用卫星。将鼠标悬停在任一图标上，依次预览 Run、Wait、Idle，每种状态展示 2 秒。点击后才会切换菜单栏图标。面板可跟随系统，或固定为浅色或深色。
 
 <p align="center">
-  <img src="docs/assets/satellite.gif" width="384" alt="卫星在 Run、Wait、Idle 三种状态下的颜色和转速">
+  <img src="docs/assets/satellite.gif" width="384" alt="卫星图标在 Load 时显示静止蓝环，Run 时快转，Wait 时慢转，Idle 时显示绿底白勾">
 </p>
 
 | 状态 | 含义 | 默认卫星图标 |
 | --- | --- | --- |
-| `Run` | 正在执行任务 | 橙红色，1.2 秒一圈 |
-| `Wait` | 可能需要审批或输入，部分工具在执行时也会报告这一状态 | 琥珀色，3 秒一圈 |
-| `Idle` | 未检测到活跃会话 | 绿色，6 秒一圈 |
-| `Load` | 正在读取初始数据 | — |
+| `Load` | 正在读取初始数据 | 静止的蓝环 |
+| `Run` | 正在执行任务 | 橙红色小球沿蓝环转动，1.2 秒一圈 |
+| `Wait` | 可能需要审批或输入，部分工具在执行时也会报告这一状态 | 琥珀色小球沿蓝环转动，3 秒一圈 |
+| `Idle` | 未检测到活跃会话 | 绿底白勾，保持静止 |
 
-黑白风车和齿轮用转速区分状态。关闭「图标动画」或开启 macOS「减弱动态效果」即可暂停动画。
+卫星的蓝环取自 Orbit 应用图标。从 Run 或 Wait 切换到 Idle 时，白勾只画一次，随后保持静止。启动时若已空闲，直接显示白勾。白勾仅表示当前没有活跃会话，无法据此判断任务是否成功。
+
+黑白火箭始终指向右上方，机身绕纵轴自转。Run、Wait、Idle 三种状态下每圈分别约用 1 秒、2.2 秒和 5.3 秒，喷口分别显示 3、2、1 条线。还可选择红绿灯、灯泡、风车、齿轮、终端、声浪、弹球或像素兔。
+
+从 v0.8.2 升级时，原来选择圆环、轨道或脉冲的用户会自动切换到卫星，其他显示偏好保留。Orbit 已移除「图标动画」开关，改为跟随 macOS「减弱动态效果」设置。
 
 ### 读懂额度
 
@@ -88,7 +92,7 @@ Codex、Antigravity 和 Grok Build 各占一行。百分比表示**剩余**额�
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/settings-dark.png">
-    <img src="docs/assets/settings-light.png" width="44%" alt="显示设置与十款状态图标">
+    <img src="docs/assets/settings-light.png" width="44%" alt="显示设置与 10 款状态图标">
   </picture>
   &nbsp;
   <picture>
@@ -180,7 +184,7 @@ open "out/Orbit.app"
 codesign --verify --strict --deep "out/Orbit.app"
 ```
 
-默认测试使用合成数据和临时文件，覆盖十款图标在三种状态下的 2,160 帧动画以及三种尺寸的小组件。预览写入 `out/`。运行 `./test.sh --live` 可额外核验本机会话、额度 CLI 和 GitHub 版本检查。运行 `out/Orbit.app/Contents/MacOS/Orbit --inspect` 可一次性检查数据是否可读，不创建菜单栏图标或写入组件快照。
+默认测试使用合成数据和临时文件。10 款图标在 Run、Wait、Idle 三种状态下各检查 72 帧，共 2,160 帧。测试还覆盖三种尺寸的小组件。预览写入 `out/`。运行 `./test.sh --live` 可额外核验本机会话、额度 CLI 和 GitHub 版本检查。运行 `out/Orbit.app/Contents/MacOS/Orbit --inspect` 可一次性检查数据是否可读，不创建菜单栏图标或写入组件快照。
 
 本机开发时可运行一次 `./build.sh --register-local-updates`，将本项目 `out/Orbit.app` 的路径登记到本机应用数据目录的 `local-build.txt`。后续普通构建沿用此位置。比较应用标识与三段版本号，版本相同时比较构建号。点击本机新版会在访达中显示对应文件。
 

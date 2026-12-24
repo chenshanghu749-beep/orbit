@@ -21,11 +21,17 @@ enum Face: String, Codable, CaseIterable {
     case idea = "灯泡"
     case rotor = "风车"
     case cogs = "齿轮"
-    case halo = "圆环"
-    case orbit = "轨道"
     case terminal = "终端"
-    case wave = "脉冲"
     case rocket = "火箭"
+    case equalizer = "声浪"
+    case bounce = "弹球"
+    case bunny = "像素兔"
+
+    init(from decoder: Decoder) throws {
+        // A retired icon should not reset unrelated display and update preferences.
+        let name = try decoder.singleValueContainer().decode(String.self)
+        self = Face(rawValue: name) ?? .satellite
+    }
 }
 
 enum Tone: String, Codable, CaseIterable {
@@ -39,12 +45,6 @@ struct Options: Codable, Equatable {
     var mode = ReadingMode.both
     var seconds = 5
     var tone = Tone.device
-    // The nil default also decodes preferences saved before animated icons.
-    var motionEnabled: Bool?
-    var animates: Bool {
-        get { motionEnabled ?? true }
-        set { motionEnabled = newValue }
-    }
     var checkUpdates: Bool?
     var automaticUpdates: Bool {
         get { checkUpdates ?? true }

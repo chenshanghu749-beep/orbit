@@ -165,7 +165,7 @@ final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         } else {
             button.image = target
         }
-        badge.show(options.face, work.lamp, moving: options.animates && !reduceMotion)
+        badge.show(options.face, work.lamp, moving: !reduceMotion, sampled: work.sampled)
         let quota = budget?.shortText(resetTimesAt: options.showResetTime ? now : nil)
         let summary = [work.sources + " " + work.englishText, quota].compactMap { $0 }.joined(separator: "\n")
         button.toolTip = "Orbit · " + summary + "\n左键查看用量，右键调整显示"

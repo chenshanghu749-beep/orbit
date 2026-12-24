@@ -36,7 +36,7 @@ struct Panel: View {
                     Button("完成") { monitor.editing = false }.buttonStyle(.plain).foregroundStyle(jade)
                 } else {
                     AnimatedIcon(face: monitor.options.face, lamp: info.work.lamp,
-                                 playing: monitor.panelVisible && monitor.options.animates, height: 16)
+                                 playing: monitor.panelVisible, height: 16, sampled: info.work.sampled)
                     Text("Orbit").font(.system(size: 16, weight: .semibold))
                     Spacer()
                     symbolButton("arrow.clockwise", "刷新额度") { monitor.refresh() }
@@ -314,37 +314,8 @@ struct Panel: View {
             }
             .disabled(monitor.options.mode == .activity)
             Divider()
-            HStack {
-                optionTitle("状态图标")
-                Spacer()
-                Toggle("图标动画", isOn: $monitor.options.animates)
-                    .toggleStyle(.switch).controlSize(.small)
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    .help("开启时跟随运行状态调整速度。系统开启减弱动态效果时自动暂停。")
-            }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 5), spacing: 7) {
-                ForEach(Face.allCases, id: \.self) { face in
-                    let chosen = monitor.options.face == face
-                    Button {
-                        monitor.options.face = face
-                    } label: {
-                        VStack(spacing: 5) {
-                            AnimatedIcon(face: face, lamp: info.work.lamp,
-                                         playing: monitor.panelVisible && monitor.options.animates)
-                                .frame(width: 41)
-                            Text(face.rawValue).font(.system(size: 12, weight: .medium))
-                        }
-                        .frame(maxWidth: .infinity).frame(height: 60)
-                        .background(jade.opacity(chosen ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10)
-                            .strokeBorder(chosen ? jade : Color.secondary.opacity(0.13), lineWidth: chosen ? 1.5 : 0.75))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(face.rawValue)
-                    .accessibilityValue(chosen ? "已选中" : "")
-                }
-            }
+            IconPicker(selection: $monitor.options.face, live: info.work.lamp,
+                       sampled: info.work.sampled, visible: monitor.panelVisible, jade: jade)
             Divider()
             optionTitle("面板外观")
             Picker("面板外观", selection: $monitor.options.tone) {
@@ -365,6 +336,109 @@ struct Panel: View {
 
     private func optionTitle(_ title: String) -> some View {
         Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+    }
+}
+
+// Preview motion never writes a selection or changes the live menu bar status.
+struct IconPreview {
+    private(set) var face: Face?
+    private(set) var lamp: Lamp = .working
+
+    func active(visible: Bool, reduceMotion: Bool) -> Face? {
+        visible && !reduceMotion ? face : nil
+    }
+
+    mutating func hover(_ target: Face, inside: Bool) {
+        if inside {
+            face = target
+            lamp = .working
+        } else if face == target {
+            face = nil
+        }
+    }
+
+    mutating func advance() {
+        lamp = switch lamp {
+        case .working: .pending
+        case .pending: .clear
+        case .clear: .working
+        }
+    }
+}
+
+private struct IconPicker: View {
+    @Binding var selection: Face
+    let live: Lamp
+    let sampled: Bool
+    let visible: Bool
+    let jade: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var preview = IconPreview()
+
+    private var active: Face? { preview.active(visible: visible, reduceMotion: reduceMotion) }
+
+    var body: some View {
+        VStack(spacing: 11) {
+            HStack(spacing: 10) {
+                Text("状态图标").font(.system(size: 12, weight: .semibold))
+                Spacer()
+                if reduceMotion {
+                    Text("已减弱动态效果")
+                } else if active != nil {
+                    Text("预览")
+                    status(.working, "Run")
+                    status(.pending, "Wait")
+                    status(.clear, "Idle")
+                } else {
+                    Label("悬停预览动效", systemImage: "cursorarrow.motionlines")
+                }
+            }
+            .font(.system(size: 11.5)).foregroundStyle(.secondary)
+            .frame(height: 17)
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 5), spacing: 7) {
+                ForEach(Face.allCases, id: \.self) { face in
+                    let chosen = selection == face
+                    let playing = active == face
+                    Button { selection = face } label: {
+                        VStack(spacing: 5) {
+                            AnimatedIcon(face: face, lamp: playing ? preview.lamp : live,
+                                         playing: playing, sampled: playing || sampled)
+                            Text(face.rawValue).font(.system(size: 12, weight: .medium))
+                        }
+                        .frame(maxWidth: .infinity).frame(height: 60)
+                        .background(chosen ? jade.opacity(0.12) : Color.secondary.opacity(playing ? 0.08 : 0),
+                                    in: RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10)
+                            .strokeBorder(chosen ? jade : Color.secondary.opacity(playing ? 0.42 : 0.13),
+                                          lineWidth: chosen ? 1.5 : 0.75))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { preview.hover(face, inside: $0) }
+                    .accessibilityLabel(face.rawValue)
+                    .accessibilityValue(chosen ? "已选中" : "")
+                }
+            }
+        }
+        .onChange(of: visible) { if !visible { preview = IconPreview() } }
+        .task(id: active) {
+            guard let active else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                guard !Task.isCancelled, preview.face == active else { return }
+                preview.advance()
+            }
+        }
+    }
+
+    private func status(_ lamp: Lamp, _ label: String) -> some View {
+        let current = preview.lamp == lamp
+        return HStack(spacing: 4) {
+            Circle().fill(current ? lamp.readable : Color.secondary.opacity(0.3)).frame(width: 6, height: 6)
+            Text(label).fontWeight(.medium)
+        }
+        .foregroundStyle(current ? Color.primary : Color.secondary)
     }
 }
 

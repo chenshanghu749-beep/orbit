@@ -125,27 +125,55 @@ struct ShellChecks {
         let settings = Options(face: .cogs, mode: .activity, seconds: 10, tone: .night)
         settings.save(to: prefs)
         precondition(Options.load(prefs) == settings)
-        precondition(Face.allCases.first == .satellite)
+        precondition(Face.allCases == [.satellite, .lights, .idea, .rotor, .cogs,
+                                       .terminal, .rocket, .equalizer, .bounce, .bunny])
+        let retained = Options(face: .satellite, mode: .carousel, seconds: 15, tone: .day,
+                               checkUpdates: false, resetTimeEnabled: true)
+        for retired in ["圆环", "雷达", "轨道", "沙漏", "脉冲"] {
+            let previous = #"""
+            {"face":"\#(retired)","mode":"额度轮播","tone":"浅色","seconds":15,
+             "motionEnabled":false,"checkUpdates":false,"resetTimeEnabled":true}
+            """#
+            prefs.set(Data(previous.utf8), forKey: Options.key)
+            precondition(Options.load(prefs) == retained, "Failed to migrate \(retired)")
+        }
         let olderOptions = try JSONDecoder().decode(Options.self, from: Data(#"{"face":"红绿灯","mode":"额度轮播","tone":"浅色","seconds":5}"#.utf8))
-        precondition(olderOptions.face == .lights && olderOptions.animates && olderOptions.mode == .carousel)
-        var noMotion = olderOptions
-        noMotion.animates = false
+        precondition(olderOptions.face == .lights && olderOptions.mode == .carousel)
+        let legacy = Data(#"{"face":"红绿灯","mode":"额度轮播","tone":"浅色","seconds":5,"motionEnabled":false}"#.utf8)
+        prefs.set(legacy, forKey: Options.key)
+        var migrated = Options.load(prefs)
+        precondition(migrated == olderOptions, "A removed motion preference must not affect the other settings")
         precondition(olderOptions.automaticUpdates && !olderOptions.showResetTime)
-        noMotion.showResetTime = true
-        noMotion.save(to: prefs)
+        migrated.showResetTime = true
+        migrated.save(to: prefs)
         let restoredOptions = Options.load(prefs)
         precondition(restoredOptions.showResetTime)
-        noMotion.showResetTime = false
-        noMotion.automaticUpdates = false
+        migrated.showResetTime = false
+        migrated.automaticUpdates = false
         var testVersion = VersionCheck()
         testVersion.apply(.init(available: nil, localChecked: true, remote: .unpublished), at: clock)
         precondition(testVersion.summary.contains("暂无公开版本"))
         let published = ReleaseProbe.Release(version: "1.0.0", build: 12, url: file)
         testVersion.apply(.init(available: published, localChecked: true, remote: .unavailable), at: clock)
         precondition(testVersion.actionTitle.contains("1.0.0 (12)"))
-        noMotion.face = .rocket
-        noMotion.save(to: prefs)
-        precondition(Options.load(prefs) == noMotion)
+        migrated.face = .rocket
+        migrated.save(to: prefs)
+        precondition(Options.load(prefs) == migrated)
+        var hover = IconPreview()
+        precondition(hover.face == nil)
+        hover.hover(.rocket, inside: true)
+        precondition(hover.active(visible: true, reduceMotion: false) == .rocket)
+        precondition(hover.active(visible: false, reduceMotion: false) == nil)
+        precondition(hover.active(visible: true, reduceMotion: true) == nil)
+        for lamp in [Lamp.working, .pending, .clear, .working] {
+            precondition(hover.face == .rocket && hover.lamp == lamp)
+            hover.advance()
+        }
+        hover.hover(.equalizer, inside: true)
+        hover.hover(.rocket, inside: false) // Late exit from an adjacent tile.
+        precondition(hover.face == .equalizer && hover.lamp == .working)
+        hover.hover(.equalizer, inside: false)
+        precondition(hover.face == nil)
         precondition(Agents.name("grok") == "Grok Build" && Agents.name("cursor") == "Grok Build")
         for face in Face.allCases {
             let icons = Set([Lamp.pending, .working, .clear].compactMap { Beacon.png(face, $0) })
@@ -181,6 +209,6 @@ struct ShellChecks {
                 try bitmap.representation(using: .png, properties: [:])!.write(to: target.appending(path: name))
             }
         }
-        print("PASS  preferences, modes, faces, provider ordering, private snapshot and six panel renders")
+        print("PASS  preferences, modes, icon hover previews, provider ordering, private snapshot and six panel renders")
     }
 }
