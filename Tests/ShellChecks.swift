@@ -99,6 +99,20 @@ struct ShellChecks {
         let paidConsole = Console(preferences: nil, initial: paid)
         precondition(paidConsole.captions.contains { $0.contains("Grok Build") && $0.contains("43%") })
         precondition(paidConsole.report(now: clock).budgets.first?.source == "Grok Build")
+        let latest = clock.addingTimeInterval(60)
+        let cycle = Allowance(minutes: 43200, percent: 63, renews: clock.addingTimeInterval(86400))
+        paid.groups.append(Budget(source: "Cursor", tier: nil, limits: [cycle], credits: nil, activity: nil))
+        paid.work.others["cursor"] = AgentSignal(latest: latest)
+        let four = Console(preferences: nil, initial: paid)
+        four.options.mode = .carousel
+        precondition(four.rows.count == 4 && four.captions.contains { $0.hasPrefix("Cursor") && $0.contains("63%") })
+        let recent = four.report(now: latest).budgets
+        precondition(recent.map(\.source) == ["Cursor", "Grok Build"] && recent.first?.limits == [cycle])
+        let size = NSHostingView(rootView: Panel(monitor: four, previewDate: latest)).fittingSize
+        precondition(size.width == 406 && size.height > layout.fittingSize.height && size.height < 590)
+        paid.groups.removeLast()
+        paid.cursorNotice = CursorUsage.Issue.login.rawValue
+        precondition(paid.rows().last?.shortText == nil && !paid.recent().contains { $0.source == "Cursor" })
         let suite = "io.github.chenshanghu749beep.tests." + UUID().uuidString
         let prefs = UserDefaults(suiteName: suite)!
         defer { prefs.removePersistentDomain(forName: suite) }
@@ -111,7 +125,10 @@ struct ShellChecks {
         precondition(olderOptions.face == .lights && olderOptions.animates && olderOptions.mode == .carousel)
         var noMotion = olderOptions
         noMotion.animates = false
-        precondition(olderOptions.automaticUpdates)
+        precondition(olderOptions.automaticUpdates && !olderOptions.cursorEnabled)
+        noMotion.cursorEnabled = true
+        noMotion.save(to: prefs)
+        precondition(Options.load(prefs).cursorEnabled)
         noMotion.automaticUpdates = false
         var testVersion = VersionCheck()
         testVersion.apply(.init(available: nil, localChecked: true, remote: .unpublished), at: clock)

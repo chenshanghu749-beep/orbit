@@ -147,6 +147,8 @@ enum AllowanceProbe {
     // Finder-launched apps do not source the shell profile. Resolve the CLI
     // directly, and provide the same PATH to scripts using /usr/bin/env.
     static func command(_ name: String) throws -> (URL, [String: String]) {
+        // Never resolve a Keychain command from the caller’s PATH.
+        if name == "security" { return (URL(fileURLWithPath: "/usr/bin/security"), [:]) }
         var environment = ProcessInfo.processInfo.environment
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         var paths = (environment["PATH"] ?? "").split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }

@@ -10,6 +10,15 @@ final class Console: ObservableObject {
             if let preferences { options.save(to: preferences) }
             if options.face != oldValue.face { publishWidget() }
             if options.automaticUpdates != oldValue.automaticUpdates { scheduleUpdates() }
+            if options.cursorEnabled != oldValue.cursorEnabled {
+                if options.cursorEnabled {
+                    refreshCursor(manual: true)
+                } else {
+                    cursorRequest?.cancel()
+                    cursorRequest = nil
+                    applyCursor(nil, notice: nil)
+                }
+            }
             onChange?(true)
         }
     }
@@ -40,6 +49,9 @@ final class Console: ObservableObject {
     private var request: Task<Void, Never>?
     private var grokRequest: Task<Void, Never>?
     private var grokAfter = Date.distantPast
+    private var cursorRequest: Task<Void, Never>?
+    private var cursorAfter = Date.distantPast
+    private var cursorUsage: CursorUsage?
     private var sent: DeskReport?
     private var lastReload: Date?
     private var pendingReload: Task<Void, Never>?
@@ -125,6 +137,8 @@ final class Console: ObservableObject {
         observer?.cancel()
         polling?.cancel()
         request?.cancel()
+        cursorRequest?.cancel()
+        cursorRequest = nil
         grokRequest?.cancel()
         grokRequest = nil
         observer = nil
@@ -163,6 +177,10 @@ final class Console: ObservableObject {
             agents["grok"] = value
         }
         var live = agents.mapValues(\.usage)
+        if let cursorUsage, cursorUsage.day == Calendar.current.startOfDay(for: date),
+           let today = cursorUsage.today {
+            live["cursor"] = today
+        }
         // Hermes has cumulative per-session counters, not per-request timestamps.
         live["hermes"]?.events.removeAll()
         live["codex"] = UsageSlice(days: reading.activityDays, leaders: reading.leaders, latest: reading.latest, events: reading.events)
@@ -202,6 +220,7 @@ final class Console: ObservableObject {
     }
 
     func refresh(manual: Bool = true) {
+        refreshCursor(manual: manual)
         if grokRequest == nil, manual || Date() >= grokAfter,
            (try? AllowanceProbe.command("grok")) != nil {
             grokRequest = Task { [weak self] in
@@ -215,6 +234,42 @@ final class Console: ObservableObject {
             defer { refreshing = false }
             await reloadAllowances()
         }
+    }
+
+    private func refreshCursor(manual: Bool) {
+        guard options.cursorEnabled, cursorRequest == nil, manual || Date() >= cursorAfter else { return }
+        if cursorUsage?.budget == nil { data.cursorNotice = "读取中…" }
+        cursorRequest = Task { [weak self] in
+            await self?.readCursor()
+            if !Task.isCancelled { self?.cursorRequest = nil }
+        }
+    }
+
+    private func readCursor() async {
+        let result: CursorUsage?
+        let issue: CursorUsage.Issue?
+        do {
+            result = try await CursorUsage.read()
+            issue = result?.budget == nil ? .noPlan : nil
+        } catch {
+            result = nil
+            issue = error as? CursorUsage.Issue ?? .unavailable
+        }
+        guard !Task.isCancelled else { return }
+        let delay: TimeInterval = issue == .login ? 3600 : (issue == nil ? 180 : 300)
+        cursorAfter = min(Date().addingTimeInterval(delay), result?.budget?.limits.first?.renews ?? .distantFuture)
+        applyCursor(result, notice: issue?.rawValue)
+    }
+
+    private func applyCursor(_ result: CursorUsage?, notice: String?) {
+        cursorUsage = result
+        var value = data
+        value.groups.removeAll { $0.source == "Cursor" }
+        if let budget = result?.budget { value.groups.append(budget) }
+        value.cursorNotice = notice
+        data = value
+        onChange?(false)
+        publishWidget()
     }
 
     // Keep the slower billing query off the Codex / Antigravity refresh path.
@@ -286,6 +341,7 @@ final class Console: ObservableObject {
     func inspectOnce() async {
         precondition(preferences == nil)
         await updateSignal()
+        if Options.load(.standard).cursorEnabled { await readCursor() }
         async let read: Void = sample()
         async let quota: Void = reloadAllowances()
         if (try? AllowanceProbe.command("grok")) != nil { await readGrok() }
