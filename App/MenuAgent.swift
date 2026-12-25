@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Combine
 import QuartzCore
+import WidgetKit
 
 @MainActor
 final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
@@ -66,6 +67,13 @@ final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         )
         configure()
         monitor.start()
+        // A manual replacement or an older updater can leave Glance running
+        // against the previous bundle, rejecting the first timeline refresh.
+        Task {
+            if await WidgetRecovery.retireStale(installed: Bundle.main.bundleURL) {
+                WidgetCenter.shared.reloadTimelines(ofKind: DeskReport.kind)
+            }
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

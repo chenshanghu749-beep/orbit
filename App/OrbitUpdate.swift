@@ -58,7 +58,12 @@ enum OrbitUpdate {
         try Task.checkCancellation()
         guard try metadata(installed, name: "Orbit", version: current) == build else { throw Failure.stale }
         progress(.restarting)
-        try activate(plan)
+        do { try activate(plan) }
+        catch Failure.relaunch {
+            // Starting the helper itself failed and activate restored the app.
+            await WidgetRecovery.retireStale(installed: plan.installed, replaced: plan.staged)
+            throw Failure.relaunch
+        }
     }
 
     @MainActor private final class DownloadProgress {

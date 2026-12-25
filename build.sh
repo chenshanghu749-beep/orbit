@@ -9,7 +9,7 @@ desk="$mac/PlugIns/Glance.appex"
 mkdir -p "$mac/MacOS" "$mac/Resources" "$mac/Helpers" "$desk/Contents/MacOS"
 flags=(-swift-version 6 -target arm64-apple-macos14.0 -j 4 -parse-as-library -O -warnings-as-errors)
 swiftc "${flags[@]}" Shared/*.swift Readers/*.swift App/*.swift -o "$mac/MacOS/Orbit"
-swiftc "${flags[@]}" App/UpdateSwap.swift Tooling/OrbitRelaunch.swift -o "$mac/Helpers/OrbitRelaunch"
+swiftc "${flags[@]}" App/{UpdateSwap,WidgetRecovery}.swift Tooling/OrbitRelaunch.swift -o "$mac/Helpers/OrbitRelaunch"
 swiftc "${flags[@]}" -application-extension -Xlinker -e -Xlinker _NSExtensionMain Shared/*.swift Widget/*.swift -o "$desk/Contents/MacOS/Glance"
 # A Swift main alone will register with PlugInKit but crash on widget discovery.
 if ! nm -u "$desk/Contents/MacOS/Glance" | grep -E '(^|[[:space:]])_NSExtensionMain$' >/dev/null; then

@@ -8,6 +8,15 @@ struct UpdateSwap: Sendable {
     let oldID: String
     let newID: String
 
+    static func destination(forBackup backup: URL) -> URL? {
+        let directory = backup.deletingLastPathComponent()
+        let prefix = ".Orbit-update-"
+        let name = directory.lastPathComponent
+        guard backup.pathExtension == "app", name.hasPrefix(prefix),
+              UUID(uuidString: String(name.dropFirst(prefix.count))) != nil else { return nil }
+        return directory.deletingLastPathComponent().appending(path: backup.lastPathComponent)
+    }
+
     static func identity(_ url: URL) -> String? {
         var info = stat()
         guard lstat(url.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR else { return nil }

@@ -18,9 +18,9 @@
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-22252a?logo=apple&amp;logoColor=white">
 </p>
 <p align="center">
-  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.4/Orbit-0.8.4-arm64.dmg"><strong>Download Orbit v0.8.4 · Apple silicon</strong></a>
+  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.5/Orbit-0.8.5-arm64.dmg"><strong>Download Orbit v0.8.5 · Apple silicon</strong></a>
   · <a href="https://github.com/chenshanghu749-beep/orbit/releases/latest">Latest release</a>
-  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.4/SHA256SUMS.txt">SHA-256</a>
+  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.5/SHA256SUMS.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@
 
 Requires **macOS 14 or later** on a Mac with **Apple silicon**. The app uses Simplified Chinese, with English status labels in the menu bar.
 
-1. Download [Orbit-0.8.4-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.4/Orbit-0.8.4-arm64.dmg). To check the download, save [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.4/SHA256SUMS.txt) beside the DMG and run `shasum -a 256 -c SHA256SUMS.txt` in that folder.
+1. Download [Orbit-0.8.5-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.5/Orbit-0.8.5-arm64.dmg). To check the download, save [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.5/SHA256SUMS.txt) beside the DMG and run `shasum -a 256 -c SHA256SUMS.txt` in that folder.
 2. Quit Orbit or Agent Pulse Next if it’s running. Open the DMG and drag **Orbit.app** to **Applications**.
 3. Launch Orbit from Applications. Click the Orbit icon in the menu bar. For plan quotas, sign in to the relevant CLI on this Mac.
 
@@ -90,6 +90,8 @@ The **Grok Build** row combines activity and daily tokens from Cursor and Grok B
 Right-click the desktop, choose **Edit Widgets**, then search for **Orbit**. All three sizes show a snapshot of the current status and prioritize up to two providers by recent activity. The medium widget compares today’s usage with the first day of the seven-day chart. The large widget adds a 16-week activity grid and today’s top models. The active-day count can include earlier history.
 
 Keep Orbit running to refresh the data. WidgetKit schedules updates. After two minutes without fresh data, the last update time replaces the live status.
+
+If a widget stops updating after an upgrade, reopen Orbit. On launch, Orbit checks for a widget process left over from the previous version. If it finds one, it asks that process to quit and requests a refresh. Your widget stays in place.
 
 <p align="center">
   <picture>

@@ -18,9 +18,9 @@
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-22252a?logo=apple&amp;logoColor=white">
 </p>
 <p align="center">
-  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.4/Orbit-0.8.4-arm64.dmg"><strong>下载 Orbit v0.8.4 · Apple 芯片</strong></a>
+  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.5/Orbit-0.8.5-arm64.dmg"><strong>下载 Orbit v0.8.5 · Apple 芯片</strong></a>
   · <a href="https://github.com/chenshanghu749-beep/orbit/releases/latest">最新版本</a>
-  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.4/SHA256SUMS.txt">SHA-256</a>
+  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.5/SHA256SUMS.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@
 
 适用于配备 **Apple 芯片** 的 Mac，需 **macOS 14 或更高版本**。应用界面以简体中文为主，菜单栏使用英文状态词。
 
-1. 下载 [Orbit-0.8.4-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.4/Orbit-0.8.4-arm64.dmg)。如需校验，将 [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.4/SHA256SUMS.txt) 放在同一目录，再在该目录运行 `shasum -a 256 -c SHA256SUMS.txt`。
+1. 下载 [Orbit-0.8.5-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.5/Orbit-0.8.5-arm64.dmg)。如需校验，将 [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.5/SHA256SUMS.txt) 放在同一目录，再在该目录运行 `shasum -a 256 -c SHA256SUMS.txt`。
 2. 退出正在运行的 Orbit 或 Agent Pulse Next。打开 DMG，将 **Orbit.app** 拖到 **Applications（应用程序）**。
 3. 从「应用程序」启动 Orbit，点击菜单栏中的 Orbit 图标。要查看套餐额度，请先在这台 Mac 上登录相应的 CLI。
 
@@ -90,6 +90,8 @@ Codex、Antigravity 和 Grok Build 各占一行。百分比表示**剩余**额�
 右键点桌面，选择「编辑小组件」，搜索 **Orbit**。三个尺寸均显示状态快照，优先展示最近使用的两家提供商。中号组件对比今天和七天趋势首日的用量。大号组件还显示 16 周活动热力图和今日模型排行，累计活跃天数可包含更早的记录。
 
 保持 Orbit 运行以更新快照。刷新时间由 WidgetKit 调度，超过两分钟没有新快照时，组件会显示上次更新时间。
+
+如果升级后小组件停在旧数据上，重新打开 Orbit 即可。启动时，Orbit 会检查是否有上个版本的小组件仍在运行，确认后将其关闭并请求刷新，无需移除或重新添加小组件。
 
 <p align="center">
   <picture>
