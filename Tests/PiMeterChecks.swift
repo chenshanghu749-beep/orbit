@@ -96,6 +96,16 @@ struct PiMeterChecks {
         precondition(idle["pi"]?.usage.events.count == 2)
         let later = await meter.measure(at: now.addingTimeInterval(101))
         precondition(later["pi"]?.usage.days[111] == 53)
+        let earlier = await meter.measure(at: now)
+        precondition(earlier == idle)
+        // Removing the only file with compaction usage must invalidate totals
+        // even when every remaining file still matches its cached stamp.
+        try fm.removeItem(at: file)
+        let remaining = await meter.measure(at: now)
+        precondition(remaining["pi"]?.usage.days[111] == 45)
+        try write(final, to: file)
+        let restored = await meter.measure(at: now.addingTimeInterval(101))
+        precondition(restored == later)
         let nextDay = await meter.measure(at: Calendar.current.date(byAdding: .day, value: 1, to: now)!)
         precondition(nextDay["pi"]?.usage.days[110] == 53 &&
                      nextDay["pi"]?.usage.leaders == [:] && nextDay["pi"]?.usage.events == [])

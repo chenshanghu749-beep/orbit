@@ -7,6 +7,7 @@ actor PiMeter {
     private let home: URL
     private var cache: [URL: Log] = [:]
     private let decoder = JSONDecoder()
+    private var totals = [String: (day: Date, zone: TimeZone, fileCount: Int, usage: UsageSlice)]()
 
     init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
         self.home = home
@@ -16,14 +17,13 @@ actor PiMeter {
         var output = [String: AgentReading]()
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
-        let days = Dictionary(uniqueKeysWithValues: (0..<112).map {
-            (calendar.date(byAdding: .day, value: $0 - 111, to: today)!, $0)
-        })
         var updated = [URL: Log]()
         for agent in ["pi", "omp"] {
             let root = home.appending(path: ".\(agent)/agent/sessions")
-            var reading = AgentReading(usage: UsageSlice(days: Array(repeating: nil, count: 112)))
-            var seen = Set<Int>(), responses = Set<Int>(), superseded = Set<Int>()
+            var reading = AgentReading()
+            var logs = [Log]()
+            var changed = false
+            var superseded = Set<Int>()
             var live = [Int: Head]()
             for file in files(in: root) {
                 guard let stamp = Stamp(file) else { continue }
@@ -33,8 +33,10 @@ actor PiMeter {
                 } else {
                     guard let parsed = parse(file, stamp: stamp, now: now) else { continue }
                     log = parsed
+                    changed = true
                 }
                 updated[file] = log
+                logs.append(log)
                 if let head = log.head {
                     reading.signal.latest = max(reading.signal.latest ?? head.date, head.date)
                     if now.timeIntervalSince(head.date) < 900 {
@@ -48,19 +50,16 @@ actor PiMeter {
                         } else { live[log.session] = head }
                     }
                 }
-                for sample in log.samples {
-                    let event = sample.event
-                    guard seen.insert(sample.entry).inserted else { continue }
-                    if let id = sample.response, !responses.insert(id).inserted { continue }
-                    reading.usage.latest = max(reading.usage.latest ?? event.date, event.date)
-                    guard let day = days[calendar.startOfDay(for: event.date)] else { continue }
-                    let amount = reading.usage.days[day] ?? 0
-                    guard event.tokens <= Int.max / 4096 - amount else { continue }
-                    reading.usage.days[day] = amount + event.tokens
-                    guard day == 111, event.tokens > 0 else { continue }
-                    if !event.model.isEmpty { reading.usage.leaders[event.model, default: 0] += event.tokens }
-                    reading.usage.events.append(event)
-                }
+            }
+            // Every reused log belongs to this agent's previous inventory. A
+            // shorter inventory detects removals, and new or rechecked logs
+            // invalidate the totals even if the number of files is unchanged.
+            if !changed, let old = totals[agent], old.fileCount == logs.count,
+               old.day == today, old.zone == calendar.timeZone {
+                reading.usage = old.usage
+            } else {
+                reading.usage = usage(in: logs, today: today, calendar: calendar)
+                totals[agent] = (today, calendar.timeZone, logs.count, reading.usage)
             }
             // A fork may still contain the prefix of a session that continued
             // elsewhere. Never light a second lamp for a copied/stale head.
@@ -70,12 +69,37 @@ actor PiMeter {
                 if head.pending { reading.signal.pending += 1 } else { reading.signal.active += 1 }
             }
             if reading.signal.latest != nil || reading.usage.latest != nil {
-                reading.usage.events.sort { $0.date < $1.date }
                 output[agent] = reading
             }
         }
         cache = updated
         return output
+    }
+
+    private func usage(in logs: [Log], today: Date, calendar: Calendar) -> UsageSlice {
+        var usage = UsageSlice(days: Array(repeating: nil, count: 112))
+        guard !logs.isEmpty else { return usage }
+        var seen = Set<Int>(), responses = Set<Int>()
+        let days = Dictionary(uniqueKeysWithValues: (0..<112).map {
+            (calendar.date(byAdding: .day, value: $0 - 111, to: today)!, $0)
+        })
+        for log in logs {
+            for sample in log.samples {
+                let event = sample.event
+                guard seen.insert(sample.entry).inserted else { continue }
+                if let id = sample.response, !responses.insert(id).inserted { continue }
+                usage.latest = max(usage.latest ?? event.date, event.date)
+                guard let day = days[calendar.startOfDay(for: event.date)] else { continue }
+                let amount = usage.days[day] ?? 0
+                guard event.tokens <= Int.max / 4096 - amount else { continue }
+                usage.days[day] = amount + event.tokens
+                guard day == 111, event.tokens > 0 else { continue }
+                if !event.model.isEmpty { usage.leaders[event.model, default: 0] += event.tokens }
+                usage.events.append(event)
+            }
+        }
+        usage.events.sort { $0.date < $1.date }
+        return usage
     }
 
     private struct Head {

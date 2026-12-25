@@ -68,6 +68,21 @@ struct ToolActivityChecks {
         let stale = await reader.measure(at: now.addingTimeInterval(121))
         precondition(stale.values.allSatisfy { $0.signal.active == 0 })
 
+        // An atomically replaced journal can have exactly the previous length and mtime.
+        try write("replacement", #"{"ts":"\#(stamp)","type":"turn_aborted"}"#)
+        try fm.removeItem(at: root.appending(path: grok))
+        try fm.moveItem(at: root.appending(path: "replacement"), to: root.appending(path: grok))
+        let replaced = await reader.measure(at: now)
+        precondition(replaced["grok"]?.signal == AgentSignal(latest: now))
+        try write("outside/events.jsonl", #"{"ts":"\#(stamp)","type":"turn_started"}"#)
+        try fm.createSymbolicLink(at: root.appending(path: ".grok/sessions/group/link"),
+                                  withDestinationURL: root.appending(path: "outside"))
+        try fm.createDirectory(at: root.appending(path: ".grok/sessions/group/alias"), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: root.appending(path: ".grok/sessions/group/alias/events.jsonl"),
+                                  withDestinationURL: root.appending(path: "outside/events.jsonl"))
+        let linked = await reader.measure(at: now)
+        precondition(linked["grok"]?.signal == AgentSignal(latest: now))
+
         try write(grok, #"{"ts":"\#(stamp)","type":"turn_ended"}"#)
         try write(cursor, #"{"type":"turn_ended","status":"success"}"#)
         try write(copilot, #"{"type":"assistant.turn_end","timestamp":"\#(stamp)"}"#)

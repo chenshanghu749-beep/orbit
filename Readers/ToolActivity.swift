@@ -24,8 +24,12 @@ actor ToolActivity {
     }
 
     private struct Stamp: Equatable {
-        let modified: Date
+        let inode: ino_t
+        let seconds, nanos: Int
         let bytes: Int
+        var modified: Date {
+            Date(timeIntervalSince1970: Double(seconds) + Double(nanos) / 1_000_000_000)
+        }
     }
     private struct Cached {
         let stamp: Stamp
@@ -92,16 +96,15 @@ actor ToolActivity {
     }
 
     private func files(under root: URL, matching pattern: [String]) -> [URL] {
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
         var paths = [root]
         for component in pattern {
             paths = paths.flatMap { folder -> [URL] in
-                guard let info = try? folder.resourceValues(forKeys: keys), info.isDirectory == true,
-                      info.isSymbolicLink == false else { return [] }
+                var info = stat()
+                guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return [] }
                 if !component.hasPrefix("*") { return [folder.appending(path: component)] }
                 let suffix = component.dropFirst()
                 let children = (try? FileManager.default.contentsOfDirectory(at: folder,
-                    includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])) ?? []
+                    includingPropertiesForKeys: [], options: [.skipsHiddenFiles])) ?? []
                 return children.filter { suffix.isEmpty || $0.lastPathComponent.hasSuffix(suffix) }
             }
         }
@@ -109,11 +112,10 @@ actor ToolActivity {
     }
 
     private static func stamp(_ url: URL) -> Stamp? {
-        guard let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey,
-                                                          .contentModificationDateKey, .fileSizeKey]),
-              info.isRegularFile == true, info.isSymbolicLink == false,
-              let modified = info.contentModificationDate, let bytes = info.fileSize else { return nil }
-        return Stamp(modified: modified, bytes: bytes)
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+        return Stamp(inode: info.st_ino, seconds: info.st_mtimespec.tv_sec,
+                     nanos: info.st_mtimespec.tv_nsec, bytes: Int(info.st_size))
     }
 
     private struct KiroRun: Decodable {

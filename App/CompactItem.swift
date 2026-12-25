@@ -1,8 +1,7 @@
 import AppKit
 import CoreText
 
-/// The button tints this template using the actual menu bar appearance. The leading
-/// space belongs to the separate badge so animation never redraws the lettering.
+/// Keep the badge out of the template so animation can reuse the lettering.
 @MainActor
 enum CompactItem {
     private struct TextRun {
@@ -59,38 +58,73 @@ enum CompactItem {
 
     static func image(options: Options, work: Workload, budget: Budget?, now: Date = Date(),
                       badgeWidth: CGFloat? = nil) -> NSImage {
+        image(Content(options: options, work: work, budget: budget, now: now), badgeWidth: badgeWidth)
+    }
+
+    // Compare what the menu will actually draw. Token counts, timestamps and
+    // the number of concurrent runs can change without changing any pixels.
+    struct Content: Equatable {
+        struct Row: Equatable {
+            let label: String?
+            let value: String
+        }
+        let options: Options
+        let status: String?
+        let logo: String?
+        let rows: [Row]
+
+        init(options: Options, work: Workload, budget: Budget?, now: Date) {
+            self.options = options
+            let visible = budget.map { options.showsQuota(for: $0.source) } == true
+            let limits = options.showQuota && visible ? budget?.menuLimits(options.quotaStyle) ?? [] : []
+            status = options.showStatus || (options.showQuota && limits.isEmpty) ? work.englishText : nil
+            logo = options.showLogo && !limits.isEmpty ? budget?.source : nil
+            let marker = budget?.sessionStamp == nil ? "" : "≈"
+            rows = limits.map { window in
+                let label: String? = switch options.quotaStyle {
+                case .percent: nil
+                case .period: window.label
+                case .countdown: window.menuResetText(at: now)
+                }
+                return Row(label: label, value: "\(marker)\(window.percent)%")
+            }
+        }
+    }
+
+    static func image(_ content: Content, badgeWidth: CGFloat? = nil) -> NSImage {
+        let options = content.options
         let badge = options.showBadge ? (badgeWidth ?? Beacon.width(options.face)) : 0
         let leading = badge > 0 ? badge + 3 : 0
+        let windows = content.rows
         let endOfStatus = options.showStatus ? leading + stateWidth : badge
         let quotaX = endOfStatus > 0 ? endOfStatus + separatorWidth : 0
-        let width = options.showQuota ? quotaX + quotaWidth(options) + 1 : endOfStatus + 1
-        let windows = options.showQuota ? budget?.menuLimits(options.quotaStyle) ?? [] : []
+        // Keep the normal loading width. When the user hides every available
+        // allowance, collapse the empty strip to a clickable status instead.
+        let reserveQuota = options.showQuota && (!windows.isEmpty || options.hiddenQuotaKeys.isEmpty)
+        let width = reserveQuota ? quotaX + quotaWidth(options) + 1 : (content.status != nil ? leading + stateWidth : badge) + 1
         return MenuImage.draw(width: width, template: true) { context in
-            if options.showStatus || (options.showQuota && windows.isEmpty) {
-                TextRun(work.englishText, size: statusSize).draw(in: context, x: leading, centerY: 9,
-                                                                maxWidth: stateWidth)
+            if let status = content.status {
+                TextRun(status, size: statusSize).draw(in: context, x: leading, centerY: 9, maxWidth: stateWidth)
             }
-            guard !windows.isEmpty, let budget else { return }
+            guard !windows.isEmpty else { return }
             if quotaX > 0 {
                 context.setFillColor(NSColor.black.cgColor)
                 context.fillEllipse(in: CGRect(x: quotaX - separatorWidth / 2 - 1, y: 8, width: 2, height: 2))
             }
-            if options.showLogo {
-                let logo = ProviderLogo.menuImage(name: budget.source)
+            if let name = content.logo {
+                let logo = ProviderLogo.menuImage(name: name)
                 logo.draw(in: NSRect(x: quotaX, y: (18 - logoSize) / 2, width: logoSize, height: logoSize))
             }
             let labelX = quotaX + quotaInset(options)
             let valueX = labelX + (options.quotaStyle == .percent ? 0 : labelWidth + 3)
             let stacked = windows.count > 1
             let size = stacked ? stackedSize : singleSize
-            let marker = budget.sessionStamp == nil ? "" : "≈"
             for (index, window) in windows.enumerated() {
                 let centerY: CGFloat = stacked ? (index == 0 ? 13.5 : 4.5) : 9
-                if options.quotaStyle != .percent {
-                    let label = options.showResetTime ? window.menuResetText(at: now) : window.label
+                if let label = window.label {
                     TextRun(label, size: size).draw(in: context, x: labelX, centerY: centerY, maxWidth: labelWidth)
                 }
-                let value = TextRun("\(marker)\(window.percent)%", size: size, weight: .semibold)
+                let value = TextRun(window.value, size: size, weight: .semibold)
                 value.draw(in: context, x: valueX, centerY: centerY, maxWidth: valueWidth)
             }
         }

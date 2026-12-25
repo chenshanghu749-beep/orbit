@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 
 @main
 @MainActor
@@ -35,43 +36,25 @@ struct MenuChecks {
         let weeklySnapshot = Budget(source: "Codex", tier: nil, limits: weekly.limits,
                                     credits: nil, activity: nil, sessionStamp: Date())
         let empty = Budget(source: "Codex", tier: nil, limits: [], credits: nil, activity: nil)
+        let options = Options()
+        let initialContent = CompactItem.Content(options: options, work: working, budget: codex, now: now)
+        let anotherRun = Workload(running: 1, latest: now, sampled: true)
+        let later = now.addingTimeInterval(90)
+        precondition(initialContent == CompactItem.Content(options: options, work: anotherRun, budget: codex, now: later))
+        precondition(initialContent != CompactItem.Content(options: options, work: waiting, budget: codex, now: now))
+        precondition(initialContent != CompactItem.Content(options: options, work: working, budget: ag, now: now))
+        let countdown = Options(resetTimeEnabled: true)
+        precondition(CompactItem.Content(options: countdown, work: working, budget: codex, now: now)
+                     != CompactItem.Content(options: countdown, work: working, budget: codex, now: later))
+        try checkAgentQuotas(work: working, codex: codex)
         try checkCustomMenus(work: working, codex: codex, weekly: weekly, snapshot: snapshot)
         checkResetTime(work: working, codex: codex, weekly: weekly)
         checkWidths(states: states, budgets: [nil, empty, codex, ag, snapshot, hourly, weekly, weeklySnapshot])
         for show in [false, true] {
             try checkSlides(work: working, from: codex, to: weekly, showResetTime: show)
         }
-        let player = BadgeView(frame: CGRect(x: 0, y: 0, width: 24, height: 18))
-        player.show(.rocket, .working, moving: true)
-        let sprite = player.layer!.sublayers!.first!
-        let initial = sprite.animation(forKey: "playback")!
-        player.show(.rocket, .working, moving: true)
-        precondition(sprite.animation(forKey: "playback")!.beginTime == initial.beginTime)
-        player.show(.rocket, .pending, moving: true)
-        precondition(sprite.animation(forKey: "playback")!.duration > initial.duration)
-        player.show(.rocket, .clear, moving: false)
-        precondition(sprite.animation(forKey: "playback") == nil && sprite.contents != nil)
-
-        player.show(.satellite, .clear, moving: true, sampled: false)
-        precondition(sprite.animation(forKey: "playback") == nil)
-        player.show(.satellite, .clear, moving: true)
-        precondition(sprite.animation(forKey: "playback") == nil, "Initial sampling must not animate completion")
-        for state in [Lamp.working, .pending] {
-            player.show(.satellite, state, moving: true)
-            precondition(sprite.animation(forKey: "playback")!.repeatCount.isInfinite)
-            player.show(.satellite, .clear, moving: true)
-            let finish = sprite.animation(forKey: "playback")!
-            precondition(finish.repeatCount == 0 && finish.duration == 16.0 / 30)
-            player.show(.satellite, .clear, moving: true)
-            precondition(sprite.animation(forKey: "playback")!.beginTime == finish.beginTime)
-        }
-        player.show(.satellite, .working, moving: true)
-        precondition(sprite.animation(forKey: "playback")!.repeatCount.isInfinite)
-        player.show(.satellite, .clear, moving: false)
-        precondition(sprite.animation(forKey: "playback") == nil)
-        player.show(.rocket, .working, moving: true)
-        player.show(.satellite, .clear, moving: true)
-        precondition(sprite.animation(forKey: "playback") == nil, "Changing icons must not signal completion")
+        for face in Face.allCases { checkPlayback(face) }
+        for lowPower in [false, true] { checkCompletion(lowPower: lowPower) }
 
         let samples: [(Face, ReadingMode, Workload, Budget?)] = [
             (.satellite, .both, working, codex),
@@ -89,6 +72,9 @@ struct MenuChecks {
             (.equalizer, .activity, ready, nil),
             (.bounce, .activity, waiting, nil),
             (.bunny, .both, ready, codex),
+            (.kitten, .both, working, codex),
+            (.kitten, .both, waiting, codex),
+            (.kitten, .both, ready, codex),
             (.terminal, .carousel, working, ag),
             (.rocket, .both, ready, hourly),
             (.rocket, .both, waiting, hourly),
@@ -99,7 +85,118 @@ struct MenuChecks {
             let image = CompactItem.image(badgeWidth: icon.size.width, mode: mode, work: work, budget: budget)
             return (icon, image)
         }, named: "MenuBar")
-        print("PASS  custom menu combinations, five-hour priority, reset countdown, stable widths, sliding quota and light/dark previews")
+        print("PASS  custom menu combinations, five-hour priority, reset countdown, stable widths, sliding quota, normal and low-power playback and light/dark previews")
+    }
+
+    private static func checkPlayback(_ face: Face) {
+        let player = BadgeView(frame: CGRect(x: 0, y: 0, width: Beacon.width(face), height: 18))
+        var previous: CAKeyframeAnimation?
+        func loop(_ lamp: Lamp, lowPower: Bool) -> CAKeyframeAnimation {
+            let start = CACurrentMediaTime()
+            player.show(face, lamp, moving: true, lowPower: lowPower)
+            let sprite = player.layer!.sublayers!.first!
+            guard let animation = sprite.animation(forKey: "playback") as? CAKeyframeAnimation else {
+                preconditionFailure("Missing playback for \(face) \(lamp), low power \(lowPower)")
+            }
+            precondition(animation.repeatCount.isInfinite && animation.calculationMode == .discrete)
+            if let previous {
+                // Compare both timelines at the same instant. The transition may
+                // occur anywhere inside show(), including across a cycle boundary.
+                let end = CACurrentMediaTime()
+                let time = sprite.convertTime(end, from: nil)
+                func phase(_ motion: CAAnimation) -> Double {
+                    ((time - motion.beginTime) / motion.duration).truncatingRemainder(dividingBy: 1)
+                }
+                let delta = abs(phase(previous) - phase(animation))
+                let tolerance = (end - start) / min(previous.duration, animation.duration) + 1e-5
+                precondition(min(delta, 1 - delta) <= tolerance, "Playback restarted for \(face) \(lamp)")
+            }
+            previous = animation
+            return animation
+        }
+
+        for lamp in [Lamp.working, .pending, .clear] where face != .satellite || lamp != .clear {
+            let normal = loop(lamp, lowPower: false)
+            let fps = Float(face.frameRate(lamp))
+            let degrees = face == .rotor ? 90.0 : 360.0
+            precondition(normal.duration == degrees / face.degreesPerSecond(lamp))
+            precondition(normal.preferredFrameRateRange.maximum == fps && normal.preferredFrameRateRange.preferred == fps)
+            precondition(normal.values?.count == IconFrames.cycle(face, lamp).images.count)
+            precondition(loop(lamp, lowPower: false).beginTime == normal.beginTime)
+            // Force one mid-cycle switch so an accidental reset cannot pass at phase zero.
+            if face == .rocket && lamp == .working { Thread.sleep(forTimeInterval: 0.04) }
+            let slow = loop(lamp, lowPower: true)
+            precondition(slow.duration == normal.duration * 1.25 && slow.values?.count == normal.values?.count)
+            let rate = slow.preferredFrameRateRange
+            precondition(rate.maximum == min(30, fps) && rate.preferred == rate.maximum)
+            precondition(loop(lamp, lowPower: true).beginTime == slow.beginTime)
+            let restored = loop(lamp, lowPower: false)
+            precondition(restored.duration == normal.duration && restored.preferredFrameRateRange.maximum == fps)
+        }
+        let slowRun = loop(.working, lowPower: true)
+        let slowWait = loop(.pending, lowPower: true)
+        precondition(slowWait.duration > slowRun.duration)
+        for lowPower in [false, true] {
+            player.show(face, .working, moving: true, lowPower: lowPower)
+            player.show(face, .working, moving: false, lowPower: lowPower)
+            let sprite = player.layer!.sublayers!.first!
+            precondition(sprite.animation(forKey: "playback") == nil && sprite.contents != nil)
+        }
+    }
+
+    private static func checkCompletion(lowPower: Bool) {
+        let player = BadgeView(frame: CGRect(x: 0, y: 0, width: 18, height: 18))
+        player.show(.satellite, .clear, moving: true, sampled: false, lowPower: lowPower)
+        let sprite = player.layer!.sublayers!.first!
+        precondition(sprite.animation(forKey: "playback") == nil)
+        player.show(.satellite, .clear, moving: true, lowPower: lowPower)
+        precondition(sprite.animation(forKey: "playback") == nil, "Initial sampling must not animate completion")
+        for state in [Lamp.working, .pending] {
+            player.show(.satellite, state, moving: true, lowPower: lowPower)
+            precondition(sprite.animation(forKey: "playback")!.repeatCount.isInfinite)
+            player.show(.satellite, .clear, moving: true, lowPower: lowPower)
+            let finish = sprite.animation(forKey: "playback")!
+            precondition(finish.repeatCount == 0 && finish.duration == 16.0 / 30)
+            player.show(.satellite, .clear, moving: true, lowPower: lowPower)
+            precondition(sprite.animation(forKey: "playback")!.beginTime == finish.beginTime)
+        }
+        player.show(.satellite, .working, moving: true, lowPower: lowPower)
+        player.show(.satellite, .clear, moving: false, lowPower: lowPower)
+        precondition(sprite.animation(forKey: "playback") == nil)
+        player.show(.rocket, .working, moving: true, lowPower: lowPower)
+        player.show(.satellite, .clear, moving: true, lowPower: lowPower)
+        precondition(sprite.animation(forKey: "playback") == nil, "Changing icons must not signal completion")
+    }
+
+    private static func checkAgentQuotas(work: Workload, codex: Budget) throws {
+        let old = Data(#"{"face":"火箭","mode":"额度轮播","seconds":5,"tone":"跟随系统","agentQuotaEnabled":false}"#.utf8)
+        var legacy = try JSONDecoder().decode(Options.self, from: old)
+        precondition(Agents.keys.allSatisfy { !legacy.showsQuota(for: $0) })
+        legacy.setQuota(true, for: "cursor")
+        let restored = try JSONDecoder().decode(Options.self, from: JSONEncoder().encode(legacy))
+        precondition(Agents.keys.filter { restored.showsQuota(for: $0) } == ["grok"])
+        precondition(restored.showsQuota(for: "Grok Build") && restored.face == .rocket)
+
+        var options = Options(mode: .carousel)
+        options.showBadge = false
+        for key in Agents.keys {
+            precondition(options.showsQuota(for: key))
+            options.setQuota(false, for: key)
+            precondition(!options.showsQuota(for: Agents.name(key)))
+        }
+        precondition(!options.showsQuota(for: "cursor"))
+        precondition(options.menuCaption(work: work, budget: codex, now: now) == work.text)
+        let fallback = CompactItem.image(options: options, work: work, budget: nil, now: now)
+        let pixels = fallback.representations[0] as! NSBitmapImageRep
+        precondition((0..<pixels.pixelsWide).contains { x in
+            (0..<pixels.pixelsHigh).contains { y in pixels.colorAt(x: x, y: y)!.alphaComponent > 0 }
+        })
+        let hidden = CompactItem.image(options: options, work: work, budget: codex, now: now)
+        options.showStatus = true
+        options.showQuota = false
+        let status = CompactItem.image(options: options, work: work, budget: nil, now: now)
+        precondition(hidden.tiffRepresentation == fallback.tiffRepresentation, "Hidden provider in menu")
+        precondition(fallback.tiffRepresentation == status.tiffRepresentation, "Empty quota column in menu")
     }
 
     private static func checkCustomMenus(work: Workload, codex: Budget, weekly: Budget, snapshot: Budget) throws {

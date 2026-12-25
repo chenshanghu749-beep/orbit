@@ -20,9 +20,9 @@ struct Orbit {
                     print("Grok Build quota \(!row.limits.isEmpty) \(console.data.grokNotice ?? "")")
                 }
                 print("Version check enabled \(console.options.automaticUpdates), local source \(VersionCheck.localBuild != nil)")
-                print("Snapshot badge \(snapshot.badge != nil), week \(snapshot.series.count == 7), today \(snapshot.series.last as? Int != nil)")
+                print("Snapshot headline \(!snapshot.headline.isEmpty), week \(snapshot.series.count == 7), today \(snapshot.series.last as? Int != nil)")
                 print("Local meter sampled \(console.data.work.sampled), provider rows \(snapshot.budgets.count)")
-                exit(console.data.issues.isEmpty && snapshot.series.count == 7 && snapshot.badge != nil ? 0 : 1)
+                exit(console.data.issues.isEmpty && snapshot.series.count == 7 && !snapshot.headline.isEmpty ? 0 : 1)
             }
             app.run()
             return

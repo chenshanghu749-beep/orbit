@@ -4,6 +4,32 @@ import os
 
 @main
 struct ShellChecks {
+    @MainActor private static func checkAgentQuotas() throws {
+        let now = Date()
+        let limit = Allowance(minutes: 300, percent: 67, renews: nil)
+        let work = Workload(sampled: true, others: ["grok": AgentSignal(latest: now)])
+        let groups = ["Grok Build", "Codex", "Antigravity"].map {
+            Budget(source: $0, tier: nil, limits: [limit], credits: 1, activity: nil)
+        }
+        let model = Console(preferences: nil, initial: Rollup(groups: groups, work: work, week: [1,2,3,4,5,6,7],
+                                                              sampleDay: now, leaders: ["grok-4": 7], perClient: ["grok": 7]))
+        precondition(model.report(now: now).budgets.map(\.source) == ["Grok Build", "Codex"])
+        model.options.setQuota(false, for: "grok")
+        let report = model.report(now: now)
+        precondition(report.headline == "Grok Build · Idle" && report.badge == nil)
+        precondition(report.series.last == 7 && report.leaders["grok-4"] == 7 && model.data.perClient["grok"] == 7)
+        precondition(report.budgets.map(\.source) == ["Codex", "Antigravity"])
+        precondition(model.rows == report.budgets && model.captions.count == 2)
+        model.options.setQuota(false, for: "codex")
+        model.options.setQuota(false, for: "antigravity")
+        let bytes = try JSONEncoder().encode(model.report(now: now))
+        precondition(model.rows.isEmpty && model.captions == [work.text])
+        let empty = try JSONDecoder().decode(DeskReport.self, from: bytes)
+        precondition(empty.budgets.isEmpty && empty.headline == report.headline)
+        model.options.setQuota(true, for: "codex")
+        precondition(model.report(now: now).budgets.map(\.source) == ["Codex"])
+    }
+
     private static func checkUpdates(at clock: Date, local: URL) {
         var check = VersionCheck()
         check.apply(.init(available: nil, localChecked: true, remote: .unpublished), at: clock)
@@ -50,61 +76,87 @@ struct ShellChecks {
     }
 
     @MainActor private static func checkBalance(_ clock: Date, data: Rollup) async throws {
-        let store = OSAllocatedUnfairLock<String?>(initialState: nil)
+        let store = OSAllocatedUnfairLock(initialState: ["codeapi.nexita.net": "legacy-key"])
+        let custom = Options.BalanceProvider(name: "开发账户", endpoint: "https://pay.example.org/balance")
         let service = BalanceService(
-            load: { store.withLock { $0 } },
-            save: { candidate in store.withLock { $0 = candidate } },
-            remove: { store.withLock { $0 = nil } },
-            query: { key in
-                guard key == "orbit-fixture" else { throw CodeAPIBalance.Issue.unauthorized }
-                return Decimal(12345) / 100
+            load: { account in store.withLock { $0[account] } },
+            save: { account, key in store.withLock { $0[account] = key } },
+            remove: { account in store.withLock { $0[account] = nil } },
+            query: { key, endpoint in
+                if endpoint == CodeAPIBalance.preset && key == "legacy-key" {
+                    return .init(value: 80, currency: "USD")
+                }
+                guard endpoint == custom.endpoint && key == "orbit-fixture" else {
+                    throw CodeAPIBalance.Issue.unauthorized
+                }
+                return .init(value: Decimal(12345) / 100, currency: "CNY")
             }
         )
         let suite = "orbit.tests.balance." + UUID().uuidString
         let prefs = UserDefaults(suiteName: suite)!
         defer { prefs.removePersistentDomain(forName: suite) }
+        let empty = Console(preferences: prefs, initial: data, balanceService: service)
+        empty.refreshBalances()
+        precondition(empty.balanceTasks.isEmpty && empty.balanceProviders.isEmpty)
+        let invalid = Options.BalanceProvider(name: "orbit-fixture", endpoint: custom.endpoint)
+        empty.updateBalance(.connect, for: invalid, key: "orbit-fixture")
+        await empty.balanceTasks[invalid.id]?.value
+        precondition(empty.balanceProviders.isEmpty && empty.balance(for: invalid).editingError != nil)
+        // The old configuration could include a key with no Agent association.
+        var old = Options()
+        old.codeAPIAgents = []
+        old.save(to: prefs)
         let model = Console(preferences: prefs, initial: data, balanceService: service)
-        model.updateBalance(.refresh, now: clock)
-        precondition(model.balanceTask == nil && model.options.showAgentQuota)
-        model.updateBalance(.connect, key: " orbit-fixture ", now: clock)
-        model.updateBalance(.disconnect)
-        await model.balanceTask?.value
-        precondition(model.usesBalance("codex") && !model.usesBalance("claude"))
-        precondition(model.balance.display == "$123.45")
-        precondition(Options.load(prefs).codeAPIAgents == ["codex"])
-        model.options.codeAPIAgents = ["codex", "claude"]
-        model.options.showAgentQuota = false
-        precondition(!model.usesBalance("codex") && !Options.load(prefs).showAgentQuota)
-        model.options.showAgentQuota = true
-        precondition(model.usesBalance("claude"))
+        let original = Options.BalanceProvider.legacy
+        precondition(model.balanceProviders == [original] && Options.load(prefs).codeAPIAgents == nil)
+        model.refreshBalances(now: clock)
+        model.updateBalance(.connect, for: custom, key: " orbit-fixture ", now: clock)
+        model.updateBalance(.disconnect, for: custom)
+        for task in model.balanceTasks.values { await task.value }
+        precondition(model.balance(for: original).display == "$80.00")
+        precondition(model.balance(for: custom).display == CodeAPIBalance.text(Decimal(12345) / 100, currency: "CNY"))
+        precondition(Options.load(prefs).balanceProviders == [original, custom])
         let snapshot = try JSONEncoder().encode(model.report(now: clock))
         for bytes in [snapshot, prefs.data(forKey: Options.key)!] {
             let text = String(decoding: bytes, as: UTF8.self)
-            precondition(!text.contains("orbit-fixture") && !text.contains("123.45"))
+            precondition(!text.contains("orbit-fixture") && !text.contains("legacy-key") && !text.contains("123.45"))
         }
-        model.updateBalance(.connect, key: "rejected", now: clock)
-        await model.balanceTask?.value
-        precondition(model.balance.editingError != nil && model.balance.display == "$123.45")
-        precondition(store.withLock { $0 } == "orbit-fixture")
+        precondition(!String(decoding: snapshot, as: UTF8.self).contains("pay.example.org"))
+        model.updateBalance(.connect, for: custom, key: "rejected", now: clock)
+        await model.balanceTasks[custom.id]?.value
+        precondition(model.balance(for: custom).editingError != nil && model.balance(for: custom).amount != nil)
+        precondition(store.withLock { $0[custom.account] == "orbit-fixture" })
+        var renamed = custom
+        renamed.name = "新名称"
+        model.updateBalance(.connect, for: renamed)
         let restored = Console(preferences: prefs, initial: data, balanceService: service)
-        precondition(restored.usesBalance("claude"))
-        restored.updateBalance(.refresh, manual: false, now: clock)
-        await restored.balanceTask?.value
-        precondition(restored.balance.display == "$123.45")
-        restored.updateBalance(.refresh, manual: false, now: clock.addingTimeInterval(299))
-        precondition(restored.balanceTask == nil)
-        store.withLock { $0 = nil }
-        restored.updateBalance(.refresh, manual: false, now: clock.addingTimeInterval(300))
-        await restored.balanceTask?.value
-        precondition(restored.balance.amount == nil && restored.balance.error != nil)
-        restored.updateBalance(.disconnect)
-        await restored.balanceTask?.value
-        precondition(Options.load(prefs).codeAPIAgents == nil && !restored.usesBalance("codex"))
-        precondition(restored.balance.display == "—")
+        precondition(restored.balanceProviders == [original, renamed])
+        restored.refreshBalances(manual: false, now: clock)
+        for task in restored.balanceTasks.values { await task.value }
+        precondition(restored.balance(for: custom).amount != nil)
+        restored.refreshBalances(manual: false, now: clock.addingTimeInterval(299))
+        precondition(restored.balanceTasks.isEmpty)
+        var redirected = renamed
+        redirected.endpoint = "https://untrusted.example.org/"
+        precondition(redirected.account != renamed.account)
+        restored.updateBalance(.connect, for: redirected)
+        precondition(restored.balanceProviders == [original, renamed])
+        store.withLock { $0[original.account] = nil }
+        restored.refreshBalances(manual: false, now: clock.addingTimeInterval(300))
+        for task in restored.balanceTasks.values { await task.value }
+        precondition(restored.balance(for: original).error != nil && restored.balance(for: custom).amount != nil)
+        restored.updateBalance(.disconnect, for: renamed)
+        await restored.balanceTasks[renamed.id]?.value
+        precondition(Options.load(prefs).balanceProviders == [original])
+        precondition(store.withLock { $0[custom.account] == nil })
+        restored.updateBalance(.disconnect, for: original)
+        await restored.balanceTasks[original.id]?.value
+        precondition(Options.load(prefs).balanceProviders == [] && restored.balances.isEmpty)
     }
 
     @MainActor
     static func main() async throws {
+        try checkAgentQuotas()
         _ = NSApplication.shared
         let clock = Date(timeIntervalSince1970: 1_798_090_800)
         let standard = Allowance(minutes: 300, percent: 68, renews: nil)
@@ -121,7 +173,11 @@ struct ShellChecks {
         let data = Rollup(groups: [alt, sample, other], lastAttempt: clock, work: state,
                           week: [123000, 295000, 210000, 502100, 232111, 279900, 412830], sampleDay: clock)
         try await checkBalance(clock, data: data)
-        let preview = Console(preferences: nil, initial: data)
+        var display = data
+        display.perClient = ["codex": 300_000, "antigravity": 83_500, "claude": 29_330]
+        display.work.antigravity = AgentSignal(latest: clock.addingTimeInterval(-3600))
+        display.work.others["claude"] = AgentSignal(latest: clock.addingTimeInterval(-1800))
+        let preview = Console(preferences: nil, initial: display)
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let file = root.appending(path: "glance.json")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -165,6 +221,7 @@ struct ShellChecks {
         precondition(read == payload && attrs[.posixPermissions] as? Int == 0o600)
         precondition(!String(decoding: bytes, as: UTF8.self).contains("Orca"))
         precondition(read.budgets.map(\.source) == ["Codex", "Antigravity"])
+        precondition(read.budgets.allSatisfy { $0.activity == nil })
         var previous = try JSONSerialization.jsonObject(with: bytes) as! [String: Any]
         previous.removeValue(forKey: "activityDays")
         previous.removeValue(forKey: "leaders")
@@ -175,7 +232,7 @@ struct ShellChecks {
         cross.others["opencode"] = AgentSignal(pending: 1, latest: clock)
         precondition(cross.headline == "OpenCode · Wait")
         cross.others = [:]
-        precondition(cross.headline == "Idle")
+        precondition(cross.headline == "Agent · Idle")
         var build = data
         build.work = Workload(sampled: true, others: ["grok": AgentSignal(active: 1, latest: clock)])
         build.grokSnapshotModels = ["grok-4"]
@@ -183,7 +240,7 @@ struct ShellChecks {
         let grok = Console(preferences: nil, initial: build)
         grok.options.face = .rocket
         let rocket = grok.report(now: clock)
-        precondition(rocket.headline == "Grok Build · Run" && rocket.badge == Beacon.png(.rocket, .working))
+        precondition(rocket.headline == "Grok Build · Run" && rocket.badge == nil)
         let restored = try JSONDecoder().decode(DeskReport.self, from: JSONEncoder().encode(rocket))
         precondition(restored.grokSnapshotModels == ["grok-4"] && restored.leaders == build.leaders)
         precondition(grok.report(now: clock.addingTimeInterval(86400)).grokSnapshotModels == nil)
@@ -225,11 +282,12 @@ struct ShellChecks {
         defer { prefs.removePersistentDomain(forName: suite) }
         let defaults = Options.load(prefs)
         precondition(defaults.face == .satellite && !defaults.showResetTime)
+        precondition(!defaults.lowPower && defaults.widgetCounterInterval == 15)
         let settings = Options(face: .cogs, mode: .activity, seconds: 10, tone: .night)
         settings.save(to: prefs)
         precondition(Options.load(prefs) == settings)
         precondition(Face.allCases == [.satellite, .lights, .idea, .rotor, .cogs,
-                                       .terminal, .rocket, .equalizer, .bounce, .bunny])
+                                       .terminal, .rocket, .equalizer, .bounce, .bunny, .kitten])
         let retained = Options(face: .satellite, mode: .carousel, seconds: 15, tone: .day,
                                checkUpdates: false, resetTimeEnabled: true)
         for retired in ["圆环", "雷达", "轨道", "沙漏", "脉冲"] {
@@ -242,6 +300,14 @@ struct ShellChecks {
         }
         let olderOptions = try JSONDecoder().decode(Options.self, from: Data(#"{"face":"红绿灯","mode":"额度轮播","tone":"浅色","seconds":5}"#.utf8))
         precondition(olderOptions.face == .lights && olderOptions.mode == .carousel)
+        precondition(!olderOptions.lowPower)
+        var saving = olderOptions
+        saving.lowPower = true
+        saving.save(to: prefs)
+        let savedPower = Options.load(prefs)
+        precondition(savedPower.lowPower && savedPower.widgetCounterInterval == 30 && savedPower == saving)
+        saving.lowPower = false
+        precondition(saving == olderOptions)
         let legacy = Data(#"{"face":"红绿灯","mode":"额度轮播","tone":"浅色","seconds":5,"motionEnabled":false}"#.utf8)
         prefs.set(legacy, forKey: Options.key)
         var migrated = Options.load(prefs)
@@ -257,6 +323,13 @@ struct ShellChecks {
         migrated.face = .rocket
         migrated.save(to: prefs)
         precondition(Options.load(prefs) == migrated)
+        migrated.face = .kitten
+        migrated.save(to: prefs)
+        precondition(Options.load(prefs) == migrated)
+        let previousCat = Data(#"{"face":"金渐层","mode":"额度轮播","seconds":10,"tone":"浅色"}"#.utf8)
+        prefs.set(previousCat, forKey: Options.key)
+        let tabby = Options.load(prefs)
+        precondition(tabby.face == .kitten && tabby.mode == .carousel && tabby.seconds == 10 && tabby.tone == .day)
         var hover = IconPreview()
         precondition(hover.face == nil)
         hover.hover(.rocket, inside: true)
@@ -278,40 +351,71 @@ struct ShellChecks {
             precondition(icons.count == 3)
             precondition(icons.allSatisfy { NSBitmapImageRep(data: $0)?.pixelsHigh == 36 })
         }
+        // The unbundled checks executable has no icon of its own.
+        if let icon = NSImage(contentsOfFile: "Project/Orbit.png") {
+            NSApplication.shared.applicationIconImage = icon
+        }
         let target = URL(fileURLWithPath: "out", isDirectory: true)
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        let pages: [String: SettingsPage] = [
+            "Settings": .menu, "BadgeOnly": .menu, "Quotas": .agents, "Balances": .balances,
+            "Connected": .balances, "General": .general
+        ]
+        let vendor = Options.BalanceProvider(name: "CodeAPI", endpoint: "https://example.org/v1/usage")
+        let vendor2 = Options.BalanceProvider(name: "开发账户", endpoint: "https://pay.example.org/balance")
         for dark in [false, true] {
-            for page in ["Menu","Settings","Agents","AgentsHidden","CodeAPI","Connected","Account","AgentsBalance"] {
-                let connected = ["Connected", "Account", "AgentsBalance"].contains(page)
-                preview.editing = ["Settings", "CodeAPI", "Connected"].contains(page)
-                preview.configuringBalance = ["CodeAPI", "Connected"].contains(page)
+            for page in ["Menu", "Settings", "BadgeOnly", "Agents", "AgentsHidden", "Quotas", "Balances", "Connected", "General", "Account"] {
+                let connected = ["Connected", "Account"].contains(page)
                 preview.listingAgents = page.hasPrefix("Agents")
-                preview.options.showAgentQuota = page != "AgentsHidden"
-                preview.options.codeAPIAgents = connected ? ["codex","claude"] : nil
-                preview.balance = connected ? BalanceState(amount: Decimal(1248) / 100, updated: clock) : BalanceState()
+                preview.options.face = page == "BadgeOnly" || (page == "Settings" && dark) ? .kitten : .satellite
+                preview.options.mode = page == "BadgeOnly" ? .badge : .both
+                preview.options.setQuota(page != "AgentsHidden" && page != "Quotas", for: "codex")
+                preview.options.balanceProviders = connected ? [vendor, vendor2] : []
+                preview.balances = connected ? [
+                    vendor.id: BalanceState(amount: Decimal(1248) / 100, updated: clock),
+                    vendor2.id: BalanceState(amount: Decimal(298) / 10, currency: "CNY", updated: clock)
+                ] : [:]
                 preview.options.tone = dark ? .night : .day
-                preview.options.quotaStyle = dark ? .countdown : .percent
+                preview.options.quotaStyle = dark ? (page == "Settings" ? .period : .countdown) : .percent
                 let name = page + (dark ? "-Dark" : "-Light") + ".png"
-                let layer = Panel(monitor: preview, previewDate: clock)
-                    .environment(\.locale, Locale(identifier: "zh_CN"))
-                    .environment(\.colorScheme, dark ? .light : .dark)
-                let surface = NSHostingView(rootView: layer)
-                let size = surface.fittingSize
-                precondition(size.width == 406 && size.height > 300 && size.height < 530, "\(page) \(size)")
-                let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless,
+                let surface: NSView
+                let window: NSWindow
+                if let section = pages[page] {
+                    preview.settingsPage = section
+                    // Exercise the same unified toolbar and full-size hosting view as the app.
+                    window = SettingsWindow(rootView: OrbitSettings(monitor: preview, previewDate: clock))
+                    let content = window.contentView!
+                    precondition(content.fittingSize == OrbitSettings.size, "\(page) \(content.fittingSize)")
+                    precondition(content.bounds.size == OrbitSettings.size)
+                    precondition(window.styleMask.contains(.fullSizeContentView))
+                    surface = content.superview!
+                } else {
+                    surface = NSHostingView(rootView: Panel(monitor: preview, previewDate: clock)
+                        .environment(\.locale, Locale(identifier: "zh_CN"))
+                        .environment(\.colorScheme, dark ? .light : .dark))
+                    let size = surface.fittingSize
+                    precondition(size.width == 406 && size.height > 300 && size.height < 550, "\(page) \(size)")
+                    window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless,
                                       backing: .buffered, defer: false)
+                    window.contentView = surface
+                }
                 window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-                window.contentView = surface
                 window.displayIfNeeded()
                 surface.layoutSubtreeIfNeeded()
                 let bitmap = surface.bitmapImageRepForCachingDisplay(in: surface.bounds)!
                 surface.cacheDisplay(in: surface.bounds, to: bitmap)
-                let edge = bitmap.colorAt(x: 4, y: 6)!.usingColorSpace(.sRGB)!
+                let edge = bitmap.colorAt(x: 12, y: bitmap.pixelsHigh / 2)!.usingColorSpace(.sRGB)!
                 precondition(edge.alphaComponent > 0.99)
                 precondition(dark ? edge.brightnessComponent < 0.25 : edge.brightnessComponent > 0.9)
+                if page == "Balances" {
+                    let scale = CGFloat(bitmap.pixelsWide) / surface.bounds.width
+                    let field = bitmap.colorAt(x: Int(690 * scale), y: Int(121 * scale))!.usingColorSpace(.sRGB)!
+                    precondition(dark ? field.brightnessComponent < 0.25 : field.brightnessComponent > 0.9,
+                                 "Provider input did not follow the selected appearance")
+                }
                 try bitmap.representation(using: .png, properties: [:])!.write(to: target.appending(path: name))
             }
         }
-        print("PASS  preferences, update states, modes, icon hover previews, provider ordering, CodeAPI lifecycle, private snapshot and 16 panel renders")
+        print("PASS  preferences, update states, modes, icon hover previews, provider ordering, multi-provider balances, private snapshot and 20 panel / settings renders")
     }
 }

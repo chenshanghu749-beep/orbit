@@ -33,11 +33,12 @@ enum Face: String, Codable, CaseIterable {
     case equalizer = "声浪"
     case bounce = "弹球"
     case bunny = "像素兔"
+    case kitten = "橘猫"
 
     init(from decoder: Decoder) throws {
         // A retired icon should not reset unrelated display and update preferences.
         let name = try decoder.singleValueContainer().decode(String.self)
-        self = Face(rawValue: name) ?? .satellite
+        self = name == "金渐层" ? .kitten : Face(rawValue: name) ?? .satellite
     }
 }
 
@@ -54,11 +55,21 @@ struct Options: Codable, Equatable {
     var tone: Tone
     var checkUpdates: Bool?
     var resetTimeEnabled: Bool?
-    var agentQuotaEnabled: Bool?
+    private var agentQuotaEnabled: Bool?
+    private var hiddenAgentQuotas: Set<String>?
     var codeAPIAgents: Set<String>?
+    var balanceProviders: [BalanceProvider]?
+
+    struct BalanceProvider: Identifiable, Codable, Equatable, Sendable {
+        var id = UUID()
+        var name: String
+        var endpoint: String
+    }
+
     private var badgeEnabled: Bool?
     private var logoEnabled: Bool?
     private var percentOnly: Bool?
+    private var lowPowerEnabled: Bool?
 
     init(face: Face = .satellite, mode: ReadingMode = .both, seconds: Int = 5, tone: Tone = .device,
          checkUpdates: Bool? = nil, resetTimeEnabled: Bool? = nil) {
@@ -76,9 +87,30 @@ struct Options: Codable, Equatable {
         get { checkUpdates ?? true }
         set { checkUpdates = newValue }
     }
-    var showAgentQuota: Bool {
-        get { agentQuotaEnabled ?? true }
-        set { agentQuotaEnabled = newValue }
+
+    var lowPower: Bool {
+        get { lowPowerEnabled == true }
+        set { lowPowerEnabled = newValue ? true : nil }
+    }
+
+    // Only coalesce background counters. Status transitions bypass this delay.
+    var widgetCounterInterval: TimeInterval { lowPower ? 30 : 15 }
+
+    // Preserve the old global opt-out until the first individual edit.
+    var hiddenQuotaKeys: Set<String> {
+        hiddenAgentQuotas ?? (agentQuotaEnabled == false ? Set(Agents.keys) : [])
+    }
+
+    func showsQuota(for key: String) -> Bool {
+        !hiddenQuotaKeys.contains(Agents.quotaKey(key))
+    }
+
+    mutating func setQuota(_ visible: Bool, for key: String) {
+        var hidden = hiddenQuotaKeys
+        let key = Agents.quotaKey(key)
+        if visible { hidden.remove(key) } else { hidden.insert(key) }
+        hiddenAgentQuotas = hidden.isEmpty ? nil : hidden
+        agentQuotaEnabled = nil
     }
 
     // A provider logo identifies a quota and cannot be the only menu content.
@@ -123,7 +155,8 @@ struct Options: Codable, Equatable {
     }
 
     func menuCaption(work: Workload, budget: Budget?, now: Date) -> String {
-        guard showQuota, let budget, let window = budget.menuLimits(quotaStyle).first else { return work.text }
+        guard showQuota, let budget, showsQuota(for: budget.source),
+              let window = budget.menuLimits(quotaStyle).first else { return work.text }
         let quota: String?
         if quotaStyle == .percent {
             let name = showLogo ? budget.source + "  " : ""
@@ -155,6 +188,12 @@ enum Lamp: Equatable {
 enum Agents {
     static let keys = ["codex", "antigravity", "claude", "gemini", "grok",
                        "opencode", "copilot", "hermes", "kiro", "pi", "omp"]
+    // Activity uses stable keys, while allowance readers return provider names.
+    static func quotaKey(_ source: String) -> String {
+        if source == "cursor" || source == "Cursor" { return "grok" }
+        return keys.first { name($0) == source } ?? source
+    }
+
     static func name(_ key: String) -> String {
         switch key {
         case "codex": "Codex"
@@ -221,8 +260,7 @@ struct Workload: Equatable {
     }
 
     var headline: String {
-        guard lamp != .clear, let key = orderedKeys.first else { return englishText }
-        let name = Agents.name(key)
+        let name = lamp == .clear ? sources : orderedKeys.first.map(Agents.name) ?? "Agent"
         return name + " · " + englishText
     }
 
@@ -272,7 +310,7 @@ struct Rollup {
     var grokNotice: String?
     var grokQuerying = false
 
-    func rows() -> [Budget] {
+    func rows(hiding hidden: Set<String> = []) -> [Budget] {
         // Distinct CLI pools have independent limits. Keep a single Gemini row when available.
         var order = ["Codex", "Antigravity"]
         if grokQuerying || grokNotice != nil || groups.contains(where: { $0.source == "Grok Build" }) {
@@ -280,7 +318,8 @@ struct Rollup {
         }
         let available = groups + otherBudgets
         for item in available where !order.contains(item.source) { order.append(item.source) }
-        return order.map { name in
+        return order.compactMap { name in
+            guard !hidden.contains(Agents.quotaKey(name)) else { return nil }
             let choices = available.filter { $0.source == name }
             let chosen = name == "Antigravity" ? choices.first { $0.tier == "Gemini" } : nil
             let entry = chosen ?? choices.first ?? (name == "Codex" ? estimate : nil)
@@ -299,10 +338,9 @@ struct Rollup {
         }
     }
 
-    func recent() -> [Budget] {
-        let available = rows().filter {
-            !$0.limits.isEmpty || ($0.source != "Grok Build" && $0.activity != nil)
-        }
+    func recent(hiding hidden: Set<String> = []) -> [Budget] {
+        // Filter before ranking so another visible provider can fill the slot.
+        let available = rows(hiding: hidden).filter { !$0.limits.isEmpty || $0.credits != nil }
         return available.enumerated().sorted { a, b in
             let x = a.element.activity ?? .distantPast
             let y = b.element.activity ?? .distantPast

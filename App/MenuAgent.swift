@@ -5,16 +5,19 @@ import QuartzCore
 import WidgetKit
 
 @MainActor
-final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+final class MenuAgent: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let monitor = Console()
     private var item: NSStatusItem!
     private let panel = NSPopover()
     private let badge = BadgeView()
     private var host: NSHostingController<Panel>!
+    private var settingsWindow: NSWindow?
     private var binding: AnyCancellable?
     private var carousel: Task<Void, Never>?
     private var sliding: Task<Void, Never>?
+    private var displaySync: Task<Void, Never>?
     private var needsRefresh = false
+    private var lastContent: CompactItem.Content?
     private var page = 0
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -36,26 +39,19 @@ final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         panel.behavior = .transient
-        panel.delegate = self
-        host = NSHostingController(rootView: Panel(monitor: monitor))
+        host = NSHostingController(rootView: Panel(monitor: monitor, openSettings: { [weak self] page in
+            self?.showSettings(page)
+        }))
         panel.contentViewController = host
-        let hasBalance = monitor.$options.map { $0.codeAPIAgents != nil }.removeDuplicates()
-        let pages = monitor.$editing.combineLatest(monitor.$listingAgents, monitor.$configuringBalance, hasBalance)
-        binding = pages.sink { [weak self] _ in
-            // Published values fire before committing. Size the settled page.
-            Task { @MainActor in
-                guard let self else { return }
-                if self.monitor.editing && self.monitor.listingAgents {
-                    self.monitor.listingAgents = false
-                    return
+        let rowCount = monitor.$data.map { $0.rows().count }.removeDuplicates()
+        binding = monitor.$listingAgents.combineLatest(monitor.$options, rowCount)
+            .sink { [weak self] _ in
+                // Re-measure after the published change reaches SwiftUI.
+                Task { @MainActor in
+                    guard let self, self.panel.isShown else { return }
+                    self.sizePanel()
                 }
-                if !self.monitor.editing && self.monitor.configuringBalance {
-                    self.monitor.configuringBalance = false
-                    return
-                }
-                self.sizePanel()
             }
-        }
         monitor.onChange = { [weak self] preferencesUpdated in
             guard let self else { return }
             if preferencesUpdated { configure() }
@@ -65,6 +61,15 @@ final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             self, selector: #selector(motionSettingChanged(_:)),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil
         )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(menuBarsChanged(_:)),
+            name: NSWorkspace.activeSpaceDidChangeNotification, object: nil
+        )
+        for name in [NSWindow.didChangeScreenNotification, NSWindow.didChangeOcclusionStateNotification,
+                     NSWindow.didResizeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(menuBarsChanged(_:)),
+                                                   name: name, object: nil)
+        }
         configure()
         monitor.start()
         // A manual replacement or an older updater can leave Glance running
@@ -87,19 +92,45 @@ final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
+        NotificationCenter.default.removeObserver(self)
         monitor.stop()
         carousel?.cancel()
         sliding?.cancel()
+        displaySync?.cancel()
+        badge.stopSnapshots()
         if let item { NSStatusBar.system.removeStatusItem(item) }
     }
 
+    func applicationDidChangeScreenParameters(_ notification: Notification) {
+        cancelSlide()
+        render()
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !panel.isShown, let button = item?.button { present(button, options: false) }
+        showSettings(monitor.settingsPage)
         return true
     }
 
-    func popoverDidShow(_ notification: Notification) { monitor.panelVisible = true }
-    func popoverDidClose(_ notification: Notification) { monitor.panelVisible = false }
+    private func showSettings(_ page: SettingsPage) {
+        if panel.isShown { panel.performClose(nil) }
+        monitor.settingsPage = page
+        if settingsWindow == nil {
+            let window = SettingsWindow(rootView: OrbitSettings(monitor: monitor))
+            window.delegate = self
+            window.center()
+            window.setFrameAutosaveName("OrbitSettings")
+            settingsWindow = window
+            syncAppearance()
+        }
+        NSApp.activate()
+        if settingsWindow?.isMiniaturized == true { settingsWindow?.deminiaturize(nil) }
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        // Drop the hosting tree, including the unsaved credential fields.
+        if notification.object as? NSWindow === settingsWindow { settingsWindow = nil }
+    }
 
     private func configure() {
         carousel?.cancel()
@@ -134,6 +165,7 @@ final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         case .night: NSAppearance(named: .darkAqua)
         case .device: nil
         }
+        settingsWindow?.appearance = appearance
         panel.appearance = appearance
         host.view.appearance = appearance
         host.view.window?.appearance = appearance
@@ -144,24 +176,36 @@ final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         render()
     }
 
+    @objc private func menuBarsChanged(_ notification: Notification) {
+        if let window = notification.object as? NSWindow, window.level != .statusBar { return }
+        // AppKit updates several copies in a single pass when changing Spaces.
+        guard displaySync == nil else { return }
+        displaySync = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            badge.syncDisplays()
+            displaySync = nil
+        }
+    }
+
     private func cancelSlide() {
         sliding?.cancel()
         sliding = nil
+        lastContent = nil
         needsRefresh = false
     }
 
-    private func animate(_ slide: CompactItem.Slide, on button: NSStatusBarButton) {
+    private func animate(_ slide: CompactItem.Slide, mirrored: Bool) {
         sliding = Task { [weak self] in
             let start = CACurrentMediaTime()
             while true {
-                do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+                do { try await Task.sleep(for: .milliseconds(mirrored ? 33 : 16)) } catch { return }
                 guard !Task.isCancelled else { return }
                 let t = (CACurrentMediaTime() - start) / 0.28
                 if t >= 1 { break }
-                button.image = slide.frame(at: t * t * (3 - 2 * t))
+                self?.badge.setMenuTemplate(slide.frame(at: t * t * (3 - 2 * t)))
             }
-            button.image = slide.destination
             guard let self else { return }
+            badge.setMenuTemplate(slide.destination)
             sliding = nil
             if needsRefresh { render() }
         }
@@ -181,15 +225,22 @@ final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         // Use the same instant for the menu item and accessibility label.
         let now = Date()
-        let target = CompactItem.image(options: options, work: work, budget: budget, now: now)
-        if advance, let slide = CompactItem.Slide(from: button.image, to: target,
-                                                   reduceMotion: reduceMotion, options: options) {
-            animate(slide, on: button)
-        } else {
-            button.image = target
-        }
+        let mirrored = NSScreen.screens.count > 1
+        let snapshots = options.showBadge && mirrored
         badge.isHidden = !options.showBadge
-        badge.show(options.face, work.lamp, moving: options.showBadge && !reduceMotion, sampled: work.sampled)
+        badge.show(options.face, work.lamp, moving: options.showBadge && !reduceMotion,
+                   sampled: work.sampled, snapshots: snapshots, lowPower: options.lowPower)
+        let content = CompactItem.Content(options: options, work: work, budget: budget, now: now)
+        if content != lastContent {
+            lastContent = content
+            let target = CompactItem.image(content)
+            if advance, let slide = CompactItem.Slide(from: badge.menuTemplate, to: target,
+                                                      reduceMotion: reduceMotion || options.lowPower, options: options) {
+                animate(slide, mirrored: mirrored)
+            } else {
+                badge.setMenuTemplate(target)
+            }
+        }
         // VoiceOver can still identify the agent, state and provider without a hover tooltip.
         var spoken = options
         spoken.showStatus = true
@@ -199,23 +250,18 @@ final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     @objc private func showPanel(_ sender: NSStatusBarButton) {
-        let editing = NSApp.currentEvent?.type == .rightMouseUp ||
-            NSApp.currentEvent?.modifierFlags.contains(.control) == true
-        if panel.isShown {
-            if editing && !monitor.editing {
-                monitor.listingAgents = false
-                monitor.editing = true
-            } else {
-                panel.performClose(nil)
-            }
+        if NSApp.currentEvent?.type == .rightMouseUp ||
+            NSApp.currentEvent?.modifierFlags.contains(.control) == true {
+            showSettings(monitor.settingsPage)
+        } else if panel.isShown {
+            panel.performClose(nil)
         } else {
-            present(sender, options: editing)
+            present(sender)
         }
     }
 
-    private func present(_ button: NSStatusBarButton, options: Bool) {
+    private func present(_ button: NSStatusBarButton) {
         monitor.listingAgents = false
-        monitor.editing = options
         sizePanel()
         panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         // AppKit creates the popover window lazily on presentation.

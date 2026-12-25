@@ -34,6 +34,9 @@ extension Face {
         case (.rocket, .working): return (360, 48)
         case (.rocket, .pending): return (162, 30)
         case (.rocket, .clear):   return (67.5, 18)
+        case (.kitten, .working): return (750, 30)  // 0.48 s per bound
+        case (.kitten, .pending): return (150, 20)  // 2.4 s to raise and lower a paw
+        case (.kitten, .clear):   return (288, 24)  // 1.25 s per walking cycle
         case (.equalizer, .working), (.bounce, .working), (.bunny, .working): return (540, 30)
         case (.equalizer, .pending), (.bounce, .pending), (.bunny, .pending): return (288, 24)
         case (.equalizer, .clear), (.bounce, .clear), (.bunny, .clear):       return (126, 12)
@@ -81,6 +84,7 @@ enum Beacon {
         case .terminal, .idea: 22
         case .satellite: 18
         case .rocket, .equalizer, .bounce, .bunny: 24
+        case .kitten: Kitten.width
         }
     }
 
@@ -214,6 +218,8 @@ enum Beacon {
             drawBounce(in: g, phase: phase, amount: amount)
         case .bunny:
             drawBunny(in: g, lamp: lamp, phase: phase)
+        case .kitten:
+            Kitten.draw(in: g, lamp: lamp, phase: phase)
         }
     }
 

@@ -8,7 +8,7 @@ final class Console: ObservableObject {
         didSet {
             guard options != oldValue else { return }
             if let preferences { options.save(to: preferences) }
-            if options.face != oldValue.face { publishWidget() }
+            if options.hiddenQuotaKeys != oldValue.hiddenQuotaKeys { publishWidget(quotaChanged: true) }
             if options.automaticUpdates != oldValue.automaticUpdates { scheduleUpdates() }
             onChange?(true)
         }
@@ -18,10 +18,8 @@ final class Console: ObservableObject {
     @Published private(set) var versionCheck = VersionCheck()
     private var versionTimer: Task<Void, Never>?
     private var versionTask: Task<Void, Never>?
-    @Published var editing = false
-    @Published var configuringBalance = false
+    @Published var settingsPage = SettingsPage.menu
     @Published var listingAgents = false
-    @Published var panelVisible = false
     @Published private(set) var writeFailed = false
     private(set) var diagnostics: [String: String] = [:]
     var onChange: ((Bool) -> Void)?
@@ -41,8 +39,8 @@ final class Console: ObservableObject {
     private var request: Task<Void, Never>?
     private var grokRequest: Task<Void, Never>?
     let balanceService: BalanceService
-    @Published var balance = BalanceState()
-    var balanceTask: Task<Void, Never>?
+    @Published var balances = [UUID: BalanceState]()
+    var balanceTasks = [UUID: Task<Void, Never>]()
     private var grokAfter = Date.distantPast
     private var cursorUsage: CursorUsage?
     private var sent: DeskReport?
@@ -54,7 +52,9 @@ final class Console: ObservableObject {
          balanceService: BalanceService = BalanceService()) {
         self.preferences = preferences
         self.balanceService = balanceService
-        options = preferences.map(Options.load) ?? Options()
+        var settings = preferences.map(Options.load) ?? Options()
+        if settings.migrateBalance(), let preferences { settings.save(to: preferences) }
+        options = settings
         data = initial
         let root = ProcessInfo.processInfo.environment["CODEX_HOME"].flatMap {
             $0.hasPrefix("/") ? URL(fileURLWithPath: $0, isDirectory: true) : nil
@@ -62,7 +62,7 @@ final class Console: ObservableObject {
         meter = SessionMeter(directory: root.appending(path: "sessions"))
     }
 
-    var rows: [Budget] { data.rows() }
+    var rows: [Budget] { data.rows(hiding: options.hiddenQuotaKeys) }
     var captions: [String] {
         let now = Date()
         let values = rows.filter { !$0.limits.isEmpty }
@@ -167,9 +167,7 @@ final class Console: ObservableObject {
         request?.cancel()
         grokRequest?.cancel()
         grokRequest = nil
-        balanceTask?.cancel()
-        balanceTask = nil
-        balance.operation = nil
+        stopBalanceRequests()
         observer = nil
         polling = nil
     }
@@ -268,7 +266,7 @@ final class Console: ObservableObject {
     }
 
     func refresh(manual: Bool = true) {
-        updateBalance(.refresh, manual: manual)
+        refreshBalances(manual: manual)
         if grokRequest == nil, manual || Date() >= grokAfter, shouldQueryGrok() {
             grokRequest = Task { [weak self] in
                 await self?.readGrok()
@@ -395,20 +393,25 @@ final class Console: ObservableObject {
 
     func report(now: Date) -> DeskReport {
         let sameDay = data.sampleDay.map { Calendar.current.isDate($0, inSameDayAs: now) } == true
-        return DeskReport(stamp: now, headline: data.work.headline,
-                   badge: Beacon.png(options.face, data.work.lamp, sampled: data.work.sampled),
-                   series: data.samples(at: now),
-                   budgets: data.recent(), activityDays: sameDay ? data.activityDays : [],
+        // Activity determines the order, but changes to its timestamp alone
+        // don't affect the widget. Keep sessionStamp for expiry checks.
+        let budgets = data.recent(hiding: options.hiddenQuotaKeys).map {
+            Budget(source: $0.source, tier: $0.tier, limits: $0.limits, credits: $0.credits,
+                   activity: nil, sessionStamp: $0.sessionStamp)
+        }
+        return DeskReport(stamp: now, headline: data.work.headline, badge: nil,
+                   series: data.samples(at: now), budgets: budgets,
+                   activityDays: sameDay ? data.activityDays : [],
                    leaders: sameDay ? data.leaders : [:], activeDayCount: sameDay ? data.activeDayCount : nil,
                    grokSnapshotModels: sameDay ? data.grokSnapshotModels : nil)
     }
 
-    private func publishWidget() {
+    private func publishWidget(quotaChanged: Bool = false) {
         guard preferences != nil, data.work.sampled else { return }
         let now = Date()
         let model = report(now: now)
         if !forceModelReload, let last = sent, Calendar.current.isDate(last.stamp, inSameDayAs: now),
-           last.headline == model.headline, last.badge == model.badge,
+           last.headline == model.headline,
            last.activityDays == model.activityDays, last.leaders == model.leaders, last.activeDayCount == model.activeDayCount,
            last.series == model.series, last.budgets == model.budgets,
            last.grokSnapshotModels == model.grokSnapshotModels,
@@ -419,16 +422,17 @@ final class Console: ObservableObject {
             // Antigravity turn or a new quota window should still appear promptly.
             let newModel = sent.map { Set($0.leaders.keys) != Set(model.leaders.keys) } ?? true
             let limits = sent?.budgets.map(\.limits) != model.budgets.map(\.limits)
-            let changedState = model.headline != sent?.headline || model.badge != sent?.badge
-            let shouldReload = forceModelReload || changedState || newModel || limits
-                || now.timeIntervalSince(lastReload ?? .distantPast) >= 15
+            let changedState = model.headline != sent?.headline
+            let interval = options.widgetCounterInterval
+            let shouldReload = quotaChanged || forceModelReload || changedState || newModel || limits
+                || now.timeIntervalSince(lastReload ?? .distantPast) >= interval
             sent = model
             writeFailed = false
             if shouldReload {
                 pendingReload?.cancel()
                 reloadWidget()
             } else if pendingReload == nil, let lastReload {
-                let remaining = max(0, 15 - now.timeIntervalSince(lastReload))
+                let remaining = max(0, interval - now.timeIntervalSince(lastReload))
                 pendingReload = Task { [weak self] in
                     do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
                     self?.reloadWidget()

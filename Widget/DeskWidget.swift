@@ -29,6 +29,14 @@ struct DeskEntry: TimelineEntry {
         return headline.isEmpty ? nil : headline
     }
 
+    // Respect the host's filtered list. An expired session is not a quota.
+    var visibleBudgets: [Budget] {
+        guard let report else { return [] }
+        return report.budgets.prefix(2).compactMap { $0.valid(at: date) }.filter {
+            !$0.limits.isEmpty || $0.credits != nil
+        }
+    }
+
     func week(calendar: Calendar = .current) -> [Int?] {
         guard let report else { return Array(repeating: nil, count: 7) }
         return recentSamples(report.series, from: report.stamp, to: date, calendar: calendar)
@@ -61,28 +69,34 @@ struct DeskEntry: TimelineEntry {
     // a reset or session expiry falls between two relative-time ticks.
     var refreshDate: Date { date.addingTimeInterval(report == nil ? 5 * 60 : 15 * 60) }
 
-    func timelineDates(calendar: Calendar = .current) -> [Date] {
+    func timelineDates(calendar: Calendar = .current, showsCountdown: Bool = true) -> [Date] {
+        guard let report else { return [date] }
         var dates: Set<Date> = [date]
-        if let report, liveStatus != nil {
+        if liveStatus != nil {
             dates.insert(report.stamp.addingTimeInterval(Self.statusLifetime))
         }
-        let today = calendar.startOfDay(for: date)
-        for day in 1...7 {
-            if let midnight = calendar.date(byAdding: .day, value: day, to: today) {
-                dates.insert(midnight)
-            }
+        if let midnight = calendar.dateInterval(of: .day, for: date)?.end {
+            dates.insert(midnight)
         }
-        let budgets = report?.budgets.prefix(2) ?? []
+        let budgets = report.budgets.prefix(2)
         for budget in budgets {
             if let stamp = budget.sessionStamp {
                 dates.insert(stamp.addingTimeInterval(1800))
             }
         }
-        let resets = budgets.flatMap(\.limits).compactMap(\.renews).filter { $0 > date }
-        if !resets.isEmpty {
-            dates.formUnion(resets)
-            for minute in 1...15 {
-                dates.insert(date.addingTimeInterval(Double(minute * 60)))
+        let windows = budgets.flatMap(\.limits)
+        dates.formUnion(windows.compactMap(\.renews))
+        // WidgetKit renders and archives every entry up front. Keep the first
+        // two minute ticks through the status lifetime, then a five-minute
+        // fallback if the host stops sending its one-minute heartbeat.
+        if showsCountdown {
+            var previous = date
+            for minute in [1, 2, 5, 10, 15] {
+                let next = date.addingTimeInterval(Double(minute * 60))
+                if windows.contains(where: { $0.resetText(at: previous) != $0.resetText(at: next) }) {
+                    dates.insert(next)
+                }
+                previous = next
             }
         }
         return dates.filter { $0 >= date }.sorted()
@@ -128,7 +142,8 @@ private struct DeskProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<DeskEntry>) -> Void) {
         let now = Date()
         let current = DeskEntry(date: now, report: read())
-        let entries = current.timelineDates().map { DeskEntry(date: $0, report: current.report) }
+        let dates = current.timelineDates(showsCountdown: context.family != .systemSmall)
+        let entries = dates.map { DeskEntry(date: $0, report: current.report) }
         completion(Timeline(entries: entries, policy: .after(current.refreshDate)))
     }
 }
@@ -162,29 +177,56 @@ private func compactCount(_ value: Int) -> String {
 
 private let trendBlue = Color(red: 0.15, green: 0.39, blue: 1)
 
+/// Older snapshots store the whole headline as one string. Keep agent names
+/// intact even if they contain a separator, and preserve unrecognized labels.
+struct DeskStatus {
+    let agent: String
+    let state: String
+    let tint: Color
+
+    init?(_ headline: String) {
+        guard let divider = headline.lastIndex(of: "·") else { return nil }
+        agent = headline[..<divider].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !agent.isEmpty else { return nil }
+        state = headline[headline.index(after: divider)...].trimmingCharacters(in: .whitespacesAndNewlines)
+        // Match the Agent activity panel's Lamp.readable colors.
+        switch state {
+        case "Run": tint = .red
+        case "Wait": tint = .orange
+        case "Idle": tint = Color(red: 0.09, green: 0.68, blue: 0.44)
+        case "Load": tint = .secondary
+        default: return nil
+        }
+    }
+}
+
 private struct DeskSignal: View {
     let entry: DeskEntry
     var compact = false
 
     var body: some View {
-        HStack(spacing: compact ? 3 : 4) {
+        Group {
             if let headline = entry.liveStatus {
-                if let data = entry.report?.badge, let image = NSImage(data: data), image.size.height > 0 {
-                    let height: CGFloat = compact ? 11 : 13
-                    Image(nsImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: min(2.4, image.size.width / image.size.height) * height, height: height)
-                        .accessibilityHidden(true)
+                HStack(spacing: compact ? 4 : 5) {
+                    if let status = DeskStatus(headline) {
+                        Text(status.agent)
+                        Circle().fill(status.tint)
+                            .frame(width: compact ? 4.5 : 5.5, height: compact ? 4.5 : 5.5)
+                        Text(status.state).fixedSize()
+                    } else {
+                        Text(headline)
+                    }
                 }
-                Text(headline)
-                    .tracking(-0.1)
-                    .truncationMode(.middle)
-                    .accessibilityLabel("运行状态，\(headline)")
+                .font(.system(size: compact ? 12 : 14.5, weight: .semibold))
+                .foregroundStyle(.primary.opacity(0.78))
+                .tracking(-0.1)
+                .minimumScaleFactor(0.78)
+                .truncationMode(.middle)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("运行状态，\(headline)")
             } else if let stamp = entry.report?.stamp {
-                Image(systemName: "clock").accessibilityHidden(true)
                 let sameDay = Calendar.current.isDate(stamp, inSameDayAs: entry.date)
-                Text(stamp.formatted(date: sameDay ? .omitted : .numeric, time: .shortened))
+                Text("更新于 " + stamp.formatted(date: sameDay ? .omitted : .numeric, time: .shortened))
                     .accessibilityLabel("上次更新于 \(stamp.formatted())")
             } else {
                 Text("待同步")
@@ -205,27 +247,46 @@ struct DeskCard: View {
         GeometryReader { proxy in
             let height = proxy.size.height
             let week = entry.week()
+            let budgets = entry.visibleBudgets
+            // Reserve the same bottom row whether quotas are shown or hidden.
+            let overviewHeight = height * 0.616
             VStack(alignment: .leading, spacing: 0) {
-                if large {
-                    largeHeader(week)
-                        .frame(height: height * 0.278)
-                    budgets
-                        .frame(height: height * 0.306)
-                    HStack(spacing: 23) {
-                        ActivityView(history: entry.history(), now: entry.date,
-                                     activeDayCount: entry.report?.activeDayCount)
-                        ModelList(models: entry.models(), today: week[6], estimated: entry.report?.grokSnapshotModels ?? [])
+                if entry.report == nil {
+                    VStack(spacing: 4) {
+                        Text("Orbit").font(.system(size: 24, weight: .semibold))
+                        Text("打开 Orbit 同步用量").font(.system(size: 11)).foregroundStyle(.secondary)
                     }
-                    .padding(.top, height * 0.029)
-                    .padding(.bottom, height * 0.035)
-                } else if small {
-                    compactHeader(week)
-                        .frame(height: height * 0.46)
-                    budgets
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    mediumHeader(week)
-                        .frame(height: height * 0.435)
-                    budgets
+                    if budgets.isEmpty {
+                        summaryWithoutQuotas(week)
+                            .frame(height: large ? overviewHeight : nil)
+                    } else if large {
+                        VStack(spacing: height * 0.027) {
+                            largeHeader(week)
+                                .frame(height: height * 0.283)
+                            quotaRows(budgets)
+                        }
+                        .frame(height: overviewHeight)
+                    } else {
+                        if small {
+                            compactHeader(week)
+                                .frame(height: height * 0.495)
+                        } else {
+                            mediumHeader(week)
+                                .frame(height: height * 0.47)
+                        }
+                        quotaRows(budgets)
+                    }
+                    if large {
+                        HStack(spacing: 23) {
+                            ActivityView(history: entry.history(), now: entry.date,
+                                         activeDayCount: entry.report?.activeDayCount)
+                            ModelList(models: entry.models(), today: week[6], estimated: entry.report?.grokSnapshotModels ?? [])
+                        }
+                        .padding(.top, height * 0.029)
+                        .padding(.bottom, height * 0.035)
+                    }
                 }
             }
             .padding(.horizontal, proxy.size.width * (small ? 0.075 : 0.044))
@@ -263,9 +324,18 @@ struct DeskCard: View {
     private func trend(_ week: [Int?]) -> some View {
         Group {
             if week.contains(where: { $0 != nil }) {
-                TokenCurve(samples: week)
-                    .stroke(trendBlue, style: StrokeStyle(lineWidth: small ? 1.35 : 1.7, lineCap: .round))
-                    .padding(.horizontal, 1)
+                Canvas { context, size in
+                    let rect = CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: max(2, size.height * 0.1))
+                    guard rect.width > 0, rect.height > 0 else { return }
+                    let curve = TokenCurve(samples: week, in: rect)
+                    context.stroke(curve.line, with: .color(trendBlue),
+                                   style: StrokeStyle(lineWidth: small ? 1.35 : 1.7, lineCap: .round))
+                    for point in curve.isolated {
+                        let dot = CGRect(origin: point, size: .zero).insetBy(dx: -1.8, dy: -1.8)
+                        context.fill(Path(ellipseIn: dot), with: .color(trendBlue))
+                    }
+                }
+                .widgetAccentable()
             } else {
                 Text(small ? "暂无记录" : "近 7 天暂无记录")
                     .font(.system(size: small ? 9 : 11))
@@ -293,7 +363,7 @@ struct DeskCard: View {
             .padding(.top, 20)
         }
         .padding(.top, 12)
-        .padding(.bottom, 6)
+        .padding(.bottom, 4)
     }
 
     private func mediumHeader(_ week: [Int?]) -> some View {
@@ -330,25 +400,34 @@ struct DeskCard: View {
         .padding(.bottom, 4)
     }
 
-    @ViewBuilder private var budgets: some View {
-        if let budgets = entry.report?.budgets, !budgets.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                if large {
-                    Text("额度").sectionLabel()
-                }
-                ForEach(budgets.prefix(2), id: \.source) { budget in
-                    QuotaRow(budget: budget, time: entry.date, family: family)
-                        .frame(maxHeight: .infinity)
-                }
+    // When all quotas are hidden, give their space to the trend and keep the
+    // activity and model columns anchored at the bottom of the large widget.
+    private func summaryWithoutQuotas(_ week: [Int?]) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                title
+                Spacer(minLength: 4)
+                change(week)
             }
-            .padding(.top, large ? 10 : 2)
-            .padding(.bottom, large ? 4 : 8)
-        } else {
-            Text(entry.report == nil ? "打开 Orbit 同步" : "暂无额度数据")
-                .font(.system(size: small ? 10 : 12))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            total(week[6])
+            DeskSignal(entry: entry, compact: small)
+            trend(week)
         }
+        .padding(.vertical, small ? 12 : 14)
+    }
+
+    private func quotaRows(_ budgets: [Budget]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if large {
+                Text("额度").sectionLabel()
+            }
+            ForEach(budgets, id: \.source) { budget in
+                QuotaRow(budget: budget, time: entry.date, family: family)
+                    .frame(maxHeight: .infinity)
+            }
+        }
+        .padding(.top, large ? 10 : 2)
+        .padding(.bottom, large ? 4 : 8)
     }
 }
 
@@ -391,22 +470,25 @@ private struct QuotaRow: View {
     private var tint: Color { ModelBrand(budget.source).tint(scheme) }
 
     var body: some View {
-        let valid = budget.valid(at: time)
-        let windows = (valid?.limits ?? []).sorted { $0.minutes < $1.minutes }
+        let windows = budget.limits.sorted { $0.minutes < $1.minutes }
         if small {
             VStack(spacing: 3) {
                 HStack(spacing: 3) {
+                    logo
                     name
                     Spacer(minLength: 0)
-                    resets(valid)
+                    resets
                 }
                 meters(windows)
             }
         } else {
             HStack(spacing: 9) {
-                VStack(alignment: .leading, spacing: 2) {
-                    name
-                    resets(valid).padding(.leading, 18)
+                HStack(spacing: 5) {
+                    logo
+                    VStack(alignment: .leading, spacing: 2) {
+                        name
+                        resets
+                    }
                 }
                 .frame(width: large ? 94 : 92, alignment: .leading)
                 meters(windows)
@@ -414,21 +496,23 @@ private struct QuotaRow: View {
         }
     }
 
-    private var name: some View {
-        HStack(spacing: 4) {
-            ProviderLogo(name: budget.source)
-                .frame(width: small ? 11 : 13.5, height: small ? 11 : 13.5)
-            Text(budget.source)
-                .font(.system(size: small ? 10 : 11, weight: .semibold))
-                .tracking(-0.12)
-        }
-        .layoutPriority(1)
+    private var logo: some View {
+        let side: CGFloat = small ? 13 : 16.5
+        return ProviderLogo(name: budget.source)
+            .frame(width: side, height: side)
     }
 
-    private func resets(_ valid: Budget?) -> some View {
-        let text = valid?.credits.map { "\($0) 次" } ?? "—"
+    private var name: some View {
+        Text(budget.source)
+            .font(.system(size: small ? 10 : 11, weight: .semibold))
+            .tracking(-0.12)
+            .layoutPriority(1)
+    }
+
+    private var resets: some View {
+        let text = budget.credits.map { "\($0) 次" } ?? "—"
         return HStack(spacing: 2) {
-            if let stamp = valid?.sessionStamp {
+            if let stamp = budget.sessionStamp {
                 Text(stamp, format: .dateTime.hour().minute())
             }
             Text(small ? "重置 \(text)" : "可重置 \(text)")
@@ -516,7 +600,7 @@ private struct ActivityView: View {
         let grid = ActivityGrid(history: history, now: now)
         let peak = Double(max(1, grid.samples.compactMap { $0 }.max() ?? 1))
         VStack(alignment: .leading, spacing: 0) {
-            Text("活动").sectionLabel()
+            Text("活动").sectionLabel(size: 10)
             Spacer(minLength: 4)
             Canvas { context, size in
                 let xStep = size.width / 16
@@ -542,8 +626,7 @@ private struct ActivityView: View {
                 ForEach(grid.months.indices, id: \.self) { index in
                     let month = grid.months[index]
                     let x = CGFloat(month.column) * proxy.size.width / 16
-                    let lastColumn = index > 0 ? grid.months[index - 1].column : -4
-                    if month.column - lastColumn >= 3 {
+                    if index == grid.months.count - 1 || grid.months[index + 1].column - month.column >= 3 {
                         Text("\(month.number)月")
                             .offset(x: min(x, max(0, proxy.size.width - 22)))
                     }
@@ -559,6 +642,7 @@ private struct ActivityView: View {
                 .font(.system(size: 8.5, weight: .regular))
                 .foregroundStyle(.secondary)
         }
+        .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
@@ -612,18 +696,18 @@ private struct ModelList: View {
     var body: some View {
         let total = max(Double(today ?? 0), models.reduce(0.0) { $0 + Double($1.value) })
         VStack(alignment: .leading, spacing: 0) {
-            Text("模型").sectionLabel()
+            Text("模型").sectionLabel(size: 10)
             if models.isEmpty {
                 Text("暂无模型记录").emptyDetail()
             } else {
                 ForEach(models.prefix(4), id: \.key) { model in
-                    VStack(spacing: 4) {
+                    VStack(spacing: 3.5) {
                         HStack(spacing: 5) {
                             BrandMark(brand: ModelBrand(model.key))
-                                .frame(width: 12, height: 12)
+                                .frame(width: 11, height: 11)
                                 .accessibilityHidden(true)
                             Text(model.key)
-                                .font(.system(size: 10.5, weight: .medium))
+                                .font(.system(size: 10, weight: .medium))
                                 .tracking(-0.1)
                                 .minimumScaleFactor(0.97)
                                 .truncationMode(.tail)
@@ -647,8 +731,8 @@ private struct ModelList: View {
 }
 
 private extension Text {
-    func sectionLabel() -> some View {
-        self.font(.system(size: 10.5, weight: .medium))
+    func sectionLabel(size: CGFloat = 10.5) -> some View {
+        self.font(.system(size: size, weight: .medium))
             .foregroundStyle(.secondary)
             .padding(.bottom, 3)
     }
@@ -660,46 +744,45 @@ private extension Text {
     }
 }
 
-struct TokenCurve: Shape {
-    let samples: [Int?]
+// Missing days break the curve. Isolated samples keep their calendar positions.
+struct TokenCurve {
+    var line = Path()
+    var isolated = [CGPoint]()
 
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
+    init(samples: [Int?], in rect: CGRect) {
+        let samples = samples.map { $0.map { max(0, $0) } }
         let values = samples.compactMap { $0 }
-        guard let low = values.min(), let high = values.max() else { return path }
+        let low = values.min() ?? 0, high = values.max() ?? 0
         let step = rect.width / CGFloat(max(1, samples.count - 1))
-        // Leave room for the smooth turn between consecutive quiet days.
-        let inset = high > low ? rect.height * 0.10 : 0
-        // Only observed points participate. The x coordinate preserves the actual day
-        // spacing, so passing over a missing day never creates a synthetic sample.
-        let points = samples.enumerated().compactMap { i, sample -> CGPoint? in
+        let points = samples.enumerated().map { index, sample -> CGPoint? in
             guard let sample else { return nil }
-            let ratio = low == high ? (low == 0 ? 0.0 : 0.5) : Double(sample - low) / Double(high - low)
-            return CGPoint(x: rect.minX + CGFloat(i) * step, y: rect.maxY - inset - (rect.height - inset * 2) * ratio)
+            let ratio: CGFloat = low == high ? (high == 0 ? 0 : 0.5)
+                : CGFloat(sample - low) / CGFloat(high - low)
+            return CGPoint(x: rect.minX + CGFloat(index) * step, y: rect.maxY - rect.height * ratio)
         }
-        guard let first = points.first else { return path }
-        guard points.count > 1, step > 0 else {
-            path.addEllipse(in: CGRect(x: first.x - 1, y: first.y - 1, width: 2, height: 2))
-            return path
+        for run in points.split(separator: nil) {
+            let points = run.compactMap { $0 }
+            guard let first = points.first else { continue }
+            guard points.count > 1 else {
+                isolated.append(first)
+                continue
+            }
+            line.move(to: first)
+            // Use the harmonic mean of adjacent slopes and a horizontal tangent
+            // at local extrema. The curve cannot overshoot either observation.
+            let slopes = zip(points, points.dropFirst()).map { $1.y - $0.y }
+            func tangent(_ index: Int) -> CGFloat {
+                if index == 0 { return slopes[0] }
+                if index == slopes.count { return slopes[index - 1] }
+                let a = slopes[index - 1], b = slopes[index]
+                return a * b > 0 ? 2 * a * b / (a + b) : 0
+            }
+            for i in 1..<points.count {
+                let start = points[i - 1], end = points[i]
+                line.addCurve(to: end,
+                    control1: CGPoint(x: start.x + step / 3, y: start.y + tangent(i - 1) / 3),
+                    control2: CGPoint(x: end.x - step / 3, y: end.y - tangent(i) / 3))
+            }
         }
-
-        // Centered tangents keep one continuous line, including across an idle weekend.
-        let slopes = zip(points, points.dropFirst()).map { a, b in (b.y - a.y) / (b.x - a.x) }
-        func tangent(_ index: Int) -> CGFloat {
-            if index == 0 { return slopes[0] }
-            if index == slopes.count { return slopes[index - 1] }
-            let left = points[index - 1], right = points[index + 1]
-            return (right.y - left.y) / (right.x - left.x)
-        }
-        func bounded(_ y: CGFloat) -> CGFloat { min(rect.maxY, max(rect.minY, y)) }
-        path.move(to: first)
-        for i in 1..<points.count {
-            let previous = points[i - 1], next = points[i]
-            let dx = (next.x - previous.x) / 3
-            path.addCurve(to: next,
-                control1: CGPoint(x: previous.x + dx, y: bounded(previous.y + dx * tangent(i - 1))),
-                control2: CGPoint(x: next.x - dx, y: bounded(next.y - dx * tangent(i))))
-        }
-        return path
     }
 }

@@ -30,6 +30,7 @@ enum IconFrames {
         case .rotor: 72
         case .rocket: 96
         case .cogs: 120
+        case .kitten: Kitten.frameCount(lamp)
         default: 48
         }
         let images = (0..<count).compactMap { index -> CGImage? in
@@ -46,8 +47,8 @@ enum IconFrames {
     }
 }
 
-/// Let Core Animation advance the icon without asking AppKit to recapture
-/// the entire status item (including its text) on every attached screen.
+/// AppKit copies a status button's model layer to the other menu bars.
+/// Let each visible bar play the same animation above its copy of the text.
 final class BadgeView: NSView {
     private let artwork = CALayer()
     private var size = NSSize.zero
@@ -56,14 +57,95 @@ final class BadgeView: NSView {
         let lamp: Lamp
         let moving: Bool
         let sampled: Bool
+        let snapshots: Bool
+        let lowPower: Bool
     }
     private var current: Playback?
+    private var repeating: (start: TimeInterval, duration: TimeInterval)?
+    private var ticker: Task<Void, Never>?
+    private var copies: [ObjectIdentifier: CALayer] = [:]
+    private(set) var menuTemplate: NSImage?
+
+    func setMenuTemplate(_ image: NSImage) {
+        guard image !== menuTemplate else { return }
+        menuTemplate = image
+        (superview as? NSStatusBarButton)?.image = image
+    }
+
+    func stopSnapshots() {
+        ticker?.cancel()
+        ticker = nil
+        for layer in copies.values { layer.removeFromSuperlayer() }
+        copies.removeAll()
+    }
+
+    // Orbit owns one status item. Match its other status windows in this
+    // application only. A bar can have a nil screen during a Space change.
+    func syncDisplays() {
+        guard let current, current.snapshots, let repeating,
+              let button = superview as? NSStatusBarButton,
+              let primary = button.window, let root = primary.contentView else { return }
+        let hosts = NSApp.windows.compactMap { window -> CALayer? in
+            guard window !== primary, primary.level == .statusBar, window.level == primary.level,
+                  type(of: window) == type(of: primary), window.isVisible,
+                  let view = window.contentView,
+                  type(of: view) == type(of: root), view.bounds.width == root.bounds.width else { return nil }
+            return view.layer
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let x = convert(artwork.frame, to: root).minX
+        var attached = [ObjectIdentifier: CALayer]()
+        for host in hosts {
+            let id = ObjectIdentifier(host)
+            let copy = copies.removeValue(forKey: id) ?? CALayer()
+            if copy.superlayer !== host {
+                guard let animation = artwork.animation(forKey: "playback")?.copy() as? CAKeyframeAnimation else {
+                    continue
+                }
+                copy.contentsScale = artwork.contentsScale
+                copy.contentsGravity = artwork.contentsGravity
+                copy.zPosition = 1
+                host.addSublayer(copy)
+                animation.beginTime = copy.convertTime(repeating.start, from: nil)
+                copy.add(animation, forKey: "playback")
+            }
+            let frame = CGRect(x: x, y: (host.bounds.height - size.height) / 2, width: size.width, height: size.height)
+            if copy.frame != frame { copy.frame = frame }
+            attached[id] = copy
+        }
+        for layer in copies.values { layer.removeFromSuperlayer() }
+        copies = attached
+        if copies.isEmpty {
+            if ticker == nil {
+                let cycle = IconFrames.cycle(current.face, current.lamp)
+                startSnapshots(cycle, start: repeating.start, duration: repeating.duration)
+            }
+        } else if ticker != nil || artwork.contents != nil {
+            ticker?.cancel()
+            ticker = nil
+            // Keep the model snapshot clear so a second still pose never
+            // shows through transparent parts of the animated sprite.
+            artwork.contents = nil
+            button.needsDisplay = true
+        }
+    }
+
+    private func mirror(_ frame: CGImage) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        artwork.contents = frame
+        CATransaction.commit()
+        superview?.needsDisplay = true
+    }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func layout() {
         super.layout()
         positionArtwork()
+        syncDisplays()
     }
 
     private func positionArtwork() {
@@ -80,6 +162,8 @@ final class BadgeView: NSView {
     }
 
     func showStill(_ image: NSImage) {
+        stopSnapshots()
+        repeating = nil
         current = nil
         size = image.size
         if artwork.superlayer == nil {
@@ -96,13 +180,20 @@ final class BadgeView: NSView {
         CATransaction.commit()
     }
 
-    func show(_ face: Face, _ lamp: Lamp, moving: Bool, sampled: Bool = true) {
-        let next = Playback(face: face, lamp: lamp, moving: moving, sampled: sampled)
-        guard current != next || artwork.superlayer == nil else { return }
+    func show(_ face: Face, _ lamp: Lamp, moving: Bool, sampled: Bool = true, snapshots: Bool = false,
+              lowPower: Bool = false) {
+        let next = Playback(face: face, lamp: lamp, moving: moving, sampled: sampled, snapshots: snapshots,
+                            lowPower: lowPower)
+        guard current != next || artwork.superlayer == nil else {
+            if snapshots { syncDisplays() }
+            return
+        }
         let previous = current
-        let old = previous?.face == face ? artwork.animation(forKey: "playback") : nil
-        showStill(Beacon.paint(face, lamp, sampled: sampled))
+        let old = previous?.face == face ? repeating : nil
+        let still = Beacon.paint(face, lamp, sampled: sampled)
+        showStill(still)
         current = next
+        if snapshots || previous?.snapshots == true { superview?.needsDisplay = true }
         guard moving else { return }
         let finishing = face == .satellite && lamp == .clear
         if face == .satellite && !sampled { return }
@@ -113,20 +204,65 @@ final class BadgeView: NSView {
         }
         let cycle = IconFrames.cycle(face, lamp)
         guard !cycle.images.isEmpty else { return }
+        // Stretch the timeline instead of throwing away intermediate poses.
+        // The satellite's brief completion cue stays at its original speed.
+        let gentle = lowPower && !finishing
+        let duration = gentle ? cycle.duration * 1.25 : cycle.duration
+        let now = CACurrentMediaTime()
+        var start = now
+        if !finishing {
+            if let old {
+                let phase = ((now - old.start) / old.duration).truncatingRemainder(dividingBy: 1)
+                start -= phase * duration
+            }
+            repeating = (start, duration)
+        }
         let motion = CAKeyframeAnimation(keyPath: "contents")
         motion.values = cycle.images
         motion.calculationMode = .discrete
-        motion.duration = cycle.duration
+        motion.duration = duration
         if !finishing { motion.repeatCount = .infinity }
-        let fps = Float(face.frameRate(lamp))
+        let fps = Float(gentle ? min(30, face.frameRate(lamp)) : face.frameRate(lamp))
         motion.preferredFrameRateRange = CAFrameRateRange(minimum: min(12, fps), maximum: fps, preferred: fps)
-        let now = artwork.convertTime(CACurrentMediaTime(), from: nil)
-        motion.beginTime = now
-        if !finishing, let old, old.repeatCount.isInfinite, old.duration > 0 {
-            let phase = ((now - old.beginTime) / old.duration).truncatingRemainder(dividingBy: 1)
-            motion.beginTime -= phase * motion.duration
-        }
+        motion.beginTime = artwork.convertTime(start, from: nil)
         artwork.add(motion, forKey: "playback")
+
+        guard snapshots else { return }
+        if finishing {
+            let final = (still.representations.first as? NSBitmapImageRep)?.cgImage
+            startSnapshots(cycle, start: start, duration: duration, final: final)
+        } else {
+            syncDisplays()
+        }
+    }
+
+    // Some AppKit configurations don't expose a separate layer-backed
+    // status window. Fall back to updating their model snapshots only.
+    private func startSnapshots(_ cycle: IconFrames.Cycle, start: TimeInterval,
+                                duration: TimeInterval, final: CGImage? = nil) {
+        let fps = current.map { min(30, $0.face.frameRate($0.lamp)) } ?? 30
+        let interval = max(duration / Double(cycle.images.count), 1 / fps)
+        ticker = Task { [weak self] in
+            var last = -1
+            while !Task.isCancelled {
+                guard let self else { return }
+                let elapsed = CACurrentMediaTime() - start
+                let turns = elapsed / duration
+                if let final, turns >= 1 {
+                    mirror(final)
+                    return
+                }
+                let index = Int(turns * Double(cycle.images.count) + 1e-7) % cycle.images.count
+                if index != last {
+                    mirror(cycle.images[index])
+                    last = index
+                }
+                // Skip missed deadlines instead of accumulating drawing time.
+                let deadline = start + (floor(elapsed / interval) + 1) * interval
+                let delay = max(0, deadline - CACurrentMediaTime())
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            }
+        }
     }
 }
 
@@ -136,22 +272,24 @@ struct AnimatedIcon: View {
     let playing: Bool
     var height: CGFloat = 18
     var sampled = true
+    var lowPower = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct Player: NSViewRepresentable {
         let face: Face
         let lamp: Lamp
         let sampled: Bool
+        let lowPower: Bool
         func makeNSView(context: Context) -> BadgeView { BadgeView() }
         func updateNSView(_ view: BadgeView, context: Context) {
-            view.show(face, lamp, moving: true, sampled: sampled)
+            view.show(face, lamp, moving: true, sampled: sampled, lowPower: lowPower)
         }
     }
 
     var body: some View {
         Group {
             if playing && !reduceMotion {
-                Player(face: face, lamp: lamp, sampled: sampled)
+                Player(face: face, lamp: lamp, sampled: sampled, lowPower: lowPower)
             } else {
                 Image(nsImage: Beacon.paint(face, lamp, sampled: sampled))
                     .resizable().interpolation(.high).aspectRatio(contentMode: .fit)
