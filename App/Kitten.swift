@@ -1,9 +1,8 @@
 import CoreGraphics
 
-/// The orange tabby is a 33 × 28 sprite. One cell is exactly one Retina
-/// pixel, with a two-row shadow below the paws and room for the stride.
+/// The original 33 × 28 sprite, with room for the stride and ground shadow.
 struct Kitten {
-    static let width: CGFloat = 20
+    static let size = CGSize(width: 24, height: 22)
     static func frameCount(_ lamp: Lamp) -> Int { lamp == .pending ? 24 : 8 }
     private let pen: CGContext
 
@@ -19,7 +18,7 @@ struct Kitten {
     static func draw(in context: CGContext, lamp: Lamp, phase: CGFloat) {
         context.saveGState()
         defer { context.restoreGState() }
-        context.translateBy(x: 1.5, y: 16.5)
+        context.translateBy(x: 1.5, y: 20)
         context.scaleBy(x: 0.5, y: -0.5)
         context.setShouldAntialias(false)
         let cat = Kitten(pen: context)
@@ -32,16 +31,23 @@ struct Kitten {
         else { cat.stride(step, running: lamp == .working) }
     }
 
-    private func stamp(_ rows: [String], _ x: Int, _ y: Int, bend: Int = 0) {
+    private func stamp(_ rows: [String], _ x: Int, _ y: Int, bend: Int = 0, offsetY: Int = 0) {
+        // Four source cells span five Retina pixels. Snap cell boundaries once
+        // on a shared grid so adjoining pieces meet without gaps or overlap.
+        func pixel(_ cell: Int) -> Int { (cell * 5 + 2) / 4 }
         for (line, row) in rows.enumerated() {
             let shift = bend * (rows.count - line - 1) / max(1, rows.count - 1)
+            let top = pixel(y + line) + offsetY
+            let height = pixel(y + line + 1) - pixel(y + line)
             for (column, symbol) in row.enumerated() where symbol != "." {
                 guard let color = Self.colors[symbol] else {
                     assertionFailure("Unknown sprite color")
                     continue
                 }
                 pen.setFillColor(color)
-                pen.fill(CGRect(x: x + column + shift, y: y + line, width: 1, height: 1))
+                let left = pixel(x + column)
+                pen.fill(CGRect(x: left + shift, y: top,
+                                width: pixel(x + column + 1) - left, height: height))
             }
         }
     }
@@ -143,12 +149,13 @@ struct Kitten {
 
     private func stride(_ step: Int, running: Bool) {
         let pose = (running ? Self.run : Self.walk)[step]
-        let lift = pose.rise
-        stamp(Self.tail, 24, -lift, bend: pose.swing)
-        stamp(Self.torso, 11, 7 - lift)
-        stamp(pose.front, 1, 22 - lift)
-        stamp(pose.back, 18, 19 - lift)
-        stamp(Self.head, 0, 8 - lift)
+        // Move by whole output pixels to keep the face steady throughout a jump.
+        pen.translateBy(x: 0, y: -CGFloat(pose.rise))
+        stamp(Self.tail, 24, 0, bend: pose.swing)
+        stamp(Self.torso, 11, 7)
+        stamp(pose.front, 1, 22)
+        stamp(pose.back, 18, 19)
+        stamp(Self.head, 0, 8)
     }
 
     private static let walk = [
@@ -210,7 +217,7 @@ struct Kitten {
             "#ww#www#wwwwo#",
             ".############"
         ], 8, 13)
-        stamp(Self.head, 4, raised ? 4 : 5)
+        stamp(Self.head, 4, 4, offsetY: raised ? 0 : 1)
         if raised {
             stamp([".###", "#www#", "#wwwo#", ".#ssso#", "..#ooo#", "...###"], 5, 18)
         }
@@ -231,6 +238,6 @@ struct Kitten {
             "...o##o",
             "...o##o",
             "....oo"
-        ], 23, 2 + Int(cos(angle).rounded()))
+        ], 23, 2, offsetY: Int(cos(angle).rounded()))
     }
 }

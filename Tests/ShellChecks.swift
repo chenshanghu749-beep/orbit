@@ -349,7 +349,10 @@ struct ShellChecks {
         for face in Face.allCases {
             let icons = Set([Lamp.pending, .working, .clear].compactMap { Beacon.png(face, $0) })
             precondition(icons.count == 3)
-            precondition(icons.allSatisfy { NSBitmapImageRep(data: $0)?.pixelsHigh == 36 })
+            precondition(icons.allSatisfy { data in
+                guard let bitmap = NSBitmapImageRep(data: data) else { return false }
+                return bitmap.pixelsWide == Int(Beacon.width(face)) * 2 && bitmap.pixelsHigh == Int(Beacon.height(face)) * 2
+            })
         }
         // The unbundled checks executable has no icon of its own.
         if let icon = NSImage(contentsOfFile: "Project/Orbit.png") {

@@ -6,7 +6,7 @@
   在 Mac 上，一眼看清哪些 Agent 在运行，哪些在等你。
 </p>
 <p align="center">
-  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.6/Orbit-0.8.6-arm64.dmg"><strong>下载 Orbit v0.8.6</strong></a>
+  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.7/Orbit-0.8.7-arm64.dmg"><strong>下载 Orbit v0.8.7</strong></a>
   · <a href="https://github.com/chenshanghu749-beep/orbit/releases/latest">更新日志</a>
   · <a href="docs/guide.md">使用指南</a>
   · <a href="README_EN.md">English</a>
@@ -44,9 +44,9 @@ Orbit 是一款原生 macOS 应用，支持 Codex、Claude Code、OpenCode 等 A
 
 ## 安装
 
-需要 **Apple 芯片和 macOS 14 或更高版本**。打开 DMG，将 **Orbit.app** 拖入「应用程序」后启动。
+需要 **Apple 芯片和 macOS 14 或更高版本**。升级前先在 Orbit 面板右下角点「退出」。打开 DMG，将 **Orbit.app** 拖入「应用程序」，按提示替换旧版，再从「应用程序」启动。
 
-应用采用临时签名，未经 Apple 公证。首次打开前请核对 [SHA-256](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.6/SHA256SUMS.txt)，详见[安装指南](docs/guide.md#下载安装)。
+应用采用临时签名，未经 Apple 公证。首次打开前请核对 [SHA-256](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.7/SHA256SUMS.txt)，详见[安装指南](docs/guide.md#下载安装)。
 
 [支持的 Agent](docs/guide.md#数据来源与限制) · [隐私说明](docs/guide.md#隐私与兼容性) · [构建与测试](docs/guide.md#构建与测试)
 

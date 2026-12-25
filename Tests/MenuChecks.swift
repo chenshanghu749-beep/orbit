@@ -89,7 +89,7 @@ struct MenuChecks {
     }
 
     private static func checkPlayback(_ face: Face) {
-        let player = BadgeView(frame: CGRect(x: 0, y: 0, width: Beacon.width(face), height: 18))
+        let player = BadgeView(frame: CGRect(x: 0, y: 0, width: Beacon.width(face), height: Beacon.height(face)))
         var previous: CAKeyframeAnimation?
         func loop(_ lamp: Lamp, lowPower: Bool) -> CAKeyframeAnimation {
             let start = CACurrentMediaTime()
@@ -120,6 +120,9 @@ struct MenuChecks {
             let fps = Float(face.frameRate(lamp))
             let degrees = face == .rotor ? 90.0 : 360.0
             precondition(normal.duration == degrees / face.degreesPerSecond(lamp))
+            if face == .bunny && lamp == .working {
+                precondition(normal.duration == 0.5 && fps == 30, "Bunny must hop twice a second at 30 fps")
+            }
             precondition(normal.preferredFrameRateRange.maximum == fps && normal.preferredFrameRateRange.preferred == fps)
             precondition(normal.values?.count == IconFrames.cycle(face, lamp).images.count)
             precondition(loop(lamp, lowPower: false).beginTime == normal.beginTime)

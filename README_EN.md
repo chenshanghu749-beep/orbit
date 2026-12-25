@@ -6,7 +6,7 @@
   See which agents are working and which are waiting for you.
 </p>
 <p align="center">
-  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.6/Orbit-0.8.6-arm64.dmg"><strong>Download v0.8.6</strong></a>
+  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.7/Orbit-0.8.7-arm64.dmg"><strong>Download v0.8.7</strong></a>
   · <a href="https://github.com/chenshanghu749-beep/orbit/releases/latest">Releases</a>
   · <a href="docs/guide-en.md">Guide</a>
   · <a href="README.md">简体中文</a>
@@ -44,9 +44,9 @@ In the sample data above, **82%** in the menu bar matches the remaining five-hou
 
 ## Install
 
-Requires **Apple silicon and macOS 14 or later**. Open the DMG, drag **Orbit.app** to **Applications**, and launch it. The interface is in Simplified Chinese with English status labels.
+Requires **Apple silicon and macOS 14 or later**. If upgrading, click **退出** (Quit) in the lower-right corner of the Orbit panel first. Open the DMG, drag **Orbit.app** to **Applications**, replace the old copy if prompted, and launch Orbit from Applications. The interface is in Simplified Chinese with English status labels.
 
-Orbit is signed ad hoc and hasn’t been notarized by Apple. Follow the [installation guide](docs/guide-en.md#install-orbit) to verify the [SHA-256 checksum](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.6/SHA256SUMS.txt) before opening it.
+Orbit is signed ad hoc and hasn’t been notarized by Apple. Follow the [installation guide](docs/guide-en.md#install-orbit) to verify the [SHA-256 checksum](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.7/SHA256SUMS.txt) before opening it.
 
 [Supported agents](docs/guide-en.md#data-sources-and-limits) · [Privacy](docs/guide-en.md#privacy-and-compatibility) · [Build and test](docs/guide-en.md#building-and-testing)
 

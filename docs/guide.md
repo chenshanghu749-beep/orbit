@@ -9,10 +9,12 @@
 适用于配备 **Apple 芯片** 的 Mac，需 **macOS 14 或更高版本**。应用界面以简体中文为主，菜单栏使用英文状态词。
 
 1. 从[最新正式版](https://github.com/chenshanghu749-beep/orbit/releases/latest)下载以 `-arm64.dmg` 结尾的安装包和同一版本的 `SHA256SUMS.txt`。将两个文件放在同一目录，在该目录运行 `shasum -a 256 -c SHA256SUMS.txt` 核对下载。
-2. 退出正在运行的 Orbit 或 Agent Pulse Next。打开 DMG，将 **Orbit.app** 拖到 **Applications（应用程序）**。
+2. 若已安装旧版，点击 Orbit 或 Agent Pulse Next 面板右下角的「退出」，等菜单栏图标消失。打开新下载的 DMG，将 **Orbit.app** 拖到 **Applications（应用程序）**，出现提示时选「替换」。
 3. 从「应用程序」启动 Orbit，点击菜单栏中的 Orbit 图标。要查看套餐额度，请先在这台 Mac 上登录相应的 CLI。
 
 > 安装包中的应用采用临时签名，未经 Developer ID 签名或 Apple 公证。首次打开时 macOS 可能会阻止运行。请先核对来源和校验值，再参阅 [Apple 的安全打开指南](https://support.apple.com/zh-cn/102445)。
+
+**打开后仍显示旧版本？** 从 v0.7.0 点击更新只会打开下载页。即使已替换应用，macOS 也可能继续使用尚未退出的旧进程。在访达中选中「应用程序」里的 Orbit，按 `⌘I` 查看版本。如果文件已是新版，退出 Orbit 后从这里重新打开即可。如果文件仍是旧版，请按上面的步骤重新替换。新版可在「设置 → 通用」核对版本和构建号。
 
 ## 使用 Orbit
 

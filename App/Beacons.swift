@@ -37,7 +37,8 @@ extension Face {
         case (.kitten, .working): return (750, 30)  // 0.48 s per bound
         case (.kitten, .pending): return (150, 20)  // 2.4 s to raise and lower a paw
         case (.kitten, .clear):   return (288, 24)  // 1.25 s per walking cycle
-        case (.equalizer, .working), (.bounce, .working), (.bunny, .working): return (540, 30)
+        case (.bunny, .working): return (720, 30)  // Two hops per second.
+        case (.equalizer, .working), (.bounce, .working): return (540, 30)
         case (.equalizer, .pending), (.bounce, .pending), (.bunny, .pending): return (288, 24)
         case (.equalizer, .clear), (.bounce, .clear), (.bunny, .clear):       return (126, 12)
         case (_, .working): return (236, 20)
@@ -52,9 +53,9 @@ extension Face {
 
 /// Draw menu artwork at 2x in a bottom-left coordinate system.
 enum MenuImage {
-    static func draw(width: CGFloat, template: Bool = false, _ render: (CGContext) -> Void) -> NSImage {
-        let extent = NSSize(width: ceil(width), height: 18)
-        let pixels = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(extent.width) * 2, pixelsHigh: 36,
+    static func draw(width: CGFloat, height: CGFloat = 18, template: Bool = false, _ render: (CGContext) -> Void) -> NSImage {
+        let extent = NSSize(width: ceil(width), height: ceil(height))
+        let pixels = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(extent.width) * 2, pixelsHigh: Int(extent.height) * 2,
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         pixels.size = extent
@@ -84,12 +85,16 @@ enum Beacon {
         case .terminal, .idea: 22
         case .satellite: 18
         case .rocket, .equalizer, .bounce, .bunny: 24
-        case .kitten: Kitten.width
+        case .kitten: Kitten.size.width
         }
     }
 
+    static func height(_ face: Face) -> CGFloat {
+        face == .kitten ? Kitten.size.height : 18
+    }
+
     static func paint(_ face: Face, _ lamp: Lamp, turn: CGFloat? = nil, sampled: Bool = true) -> NSImage {
-        MenuImage.draw(width: width(face)) { g in
+        MenuImage.draw(width: width(face), height: height(face)) { g in
             if face == .satellite && !sampled {
                 drawSatellite(in: g, lamp: .clear, phase: 0)
             } else {

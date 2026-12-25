@@ -295,7 +295,8 @@ struct AnimatedIcon: View {
                     .resizable().interpolation(.high).aspectRatio(contentMode: .fit)
             }
         }
-        .frame(width: height * Beacon.width(face) / 18, height: height)
+        .frame(width: height * Beacon.width(face) / 18, height: height * Beacon.height(face) / 18)
+        .frame(height: height)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

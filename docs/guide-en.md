@@ -9,10 +9,12 @@
 Requires **macOS 14 or later** on a Mac with **Apple silicon**. The app uses Simplified Chinese, with English status labels in the menu bar.
 
 1. Download the file ending in `-arm64.dmg` and `SHA256SUMS.txt` from the [latest release](https://github.com/chenshanghu749-beep/orbit/releases/latest). Save both in the same folder and run `shasum -a 256 -c SHA256SUMS.txt` there to verify the download.
-2. Quit Orbit or Agent Pulse Next if it’s running. Open the DMG and drag **Orbit.app** to **Applications**.
+2. If upgrading, click **退出** (Quit) in the lower-right corner of the Orbit or Agent Pulse Next panel. Wait for the menu bar icon to disappear. Open the new DMG, drag **Orbit.app** to **Applications**, and choose **Replace** if prompted.
 3. Launch Orbit from Applications. Click the Orbit icon in the menu bar. For plan quotas, sign in to the relevant CLI on this Mac.
 
 > The app is signed ad hoc, without a Developer ID signature or Apple notarization. macOS may block the first launch. Check the source and checksum, then see [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445).
+
+**Still seeing the old version?** The update button in v0.7.0 only opens the download page. Even after you replace the app, macOS may reuse the running copy. In Finder, select Orbit in Applications and press `⌘I` to check the version. If the file is current, quit Orbit and reopen that copy. If the file is older, repeat the replacement above. In the new app, check the version and build number under **设置 → 通用** (Settings → General).
 
 ## Using Orbit
 

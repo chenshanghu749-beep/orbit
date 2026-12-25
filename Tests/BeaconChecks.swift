@@ -31,6 +31,7 @@ enum BeaconChecks {
             if face == .cogs { precondition(speeds == [300, 140, 30] && rates == [30, 24, 12]) }
             if face == .rocket { precondition(speeds == [360, 162, 67.5] && rates == [48, 30, 18]) }
             let width = Beacon.paint(face, .clear).size.width
+            let height: CGFloat = face == .kitten ? 22 : 18
             let period: CGFloat = face == .rotor ? .pi / 2 : 2 * .pi
             let steps = switch face {
             case .satellite, .rotor: 72
@@ -47,14 +48,14 @@ enum BeaconChecks {
                     precondition(cycle.images.count == expected)
                     precondition(abs(cycle.duration * face.degreesPerSecond(lamp) - period * 180 / .pi) < 1e-6)
                 }
-                precondition(cycle.images.allSatisfy { $0.width == Int(width) * 2 && $0.height == 36 })
+                precondition(cycle.images.allSatisfy { $0.width == Int(width) * 2 && $0.height == Int(height) * 2 })
                 var frames = Set<Data>()
                 for n in 0..<72 {
                     let turn = CGFloat(n) * .pi / 36
                     let icon = Beacon.paint(face, lamp, turn: turn)
-                    precondition(icon.size == NSSize(width: width, height: 18))
+                    precondition(icon.size == NSSize(width: width, height: height))
                     let pixels = icon.representations[0] as! NSBitmapImageRep
-                    precondition(pixels.pixelsHigh == 36 && pixels.pixelsWide == 2 * Int(width))
+                    precondition(pixels.pixelsHigh == 2 * Int(height) && pixels.pixelsWide == 2 * Int(width))
                     checkEdges(pixels, face: face, phase: n)
                     if face == .rocket { checkRocket(pixels, lamp: lamp, phase: n) }
                     if face == .kitten { checkKitten(pixels, lamp: lamp, phase: n) }
@@ -83,20 +84,22 @@ enum BeaconChecks {
     }
 
     private static func checkKitten(_ pixels: NSBitmapImageRep, lamp: Lamp, phase: Int) {
-        precondition(pixels.pixelsWide == 40 && pixels.pixelsHigh == 36)
+        precondition(pixels.pixelsWide == 48 && pixels.pixelsHigh == 44)
         func hasFur(_ xs: Range<Int>, _ ys: Range<Int>) -> Bool {
             ys.contains { y in xs.contains { x in pixels.colorAt(x: x, y: y)!.alphaComponent == 1 } }
         }
         switch lamp {
         case .working:
             guard phase == 0 else { return }
-            // The reference tabby has 443 opaque cells on a 33 × 28 grid.
-            // Compare each scanline separately, excluding the two shadow rows.
+            // Sample the centers of the original 33 × 28 cells at 125% scale.
+            func center(_ cell: Int) -> Int { Int((Double(cell) + 0.5) * 1.25) }
+            precondition(hasFur(3..<4, 4..<39) && hasFur(43..<44, 4..<39))
+            precondition(hasFur(3..<44, 4..<5) && hasFur(3..<44, 38..<39))
             let counts = [3, 5, 6, 6, 4, 4, 4, 10, 16, 20, 25, 25, 26, 25,
                           26, 26, 27, 26, 26, 25, 24, 22, 20, 15, 11, 8, 6, 2]
             for (y, expected) in counts.enumerated() {
-                let cells = (0..<40).filter { pixels.colorAt(x: $0, y: y + 3)!.alphaComponent != 0 }
-                precondition(cells.count == expected && cells.allSatisfy((3..<36).contains),
+                let cells = (0..<33).filter { pixels.colorAt(x: 3 + center($0), y: 4 + center(y))!.alphaComponent != 0 }
+                precondition(cells.count == expected,
                              "Tabby silhouette changed at row \(y)")
             }
             // Tail, whisker, paw, eyes, nose, white blaze and alternating forehead stripes.
@@ -105,22 +108,22 @@ enum BeaconChecks {
                            (5, 14, 0xFEFCF7), (6, 14, 0xBF885A), (7, 14, 0xF6C390)]
             for (x, y, rgb) in samples {
                 var rgba = [Int](repeating: 0, count: 4)
-                pixels.getPixel(&rgba, atX: x + 3, y: y + 3)
+                pixels.getPixel(&rgba, atX: 3 + center(x), y: 4 + center(y))
                 let expected = [rgb >> 16, rgb >> 8 & 255, rgb & 255]
                 precondition(rgba[3] == 255 && zip(rgba, expected).allSatisfy { abs($0 - $1) <= 8 },
                              "Tabby reference color changed at (\(x), \(y))")
             }
-            for y in 31...32 {
+            for y in 39...41 {
                 precondition(pixels.colorAt(x: 18, y: y)!.alphaComponent > 0, "Missing ground shadow")
             }
         case .pending:
-            precondition(hasFur(5..<27, 28..<31), "Sitting kitten must stay grounded")
-            let rows = (1..<21).filter { hasFur(27..<39, $0..<($0 + 1)) }
+            precondition(hasFur(8..<32, 37..<39), "Sitting kitten must stay grounded")
+            let rows = (1..<27).filter { hasFur(32..<46, $0..<($0 + 1)) }
             precondition(rows.count >= 7 && zip(rows, rows.dropFirst()).contains { $1 - $0 > 1 },
                          "Question mark must have a separate dot")
         case .clear:
-            precondition(hasFur(27..<39, 2..<11), "Walking kitten must keep its tail up")
-            precondition(hasFur(6..<31, 29..<31), "Walking kitten has no planted foot")
+            precondition(hasFur(32..<46, 2..<13), "Walking kitten must keep its tail up")
+            precondition(hasFur(6..<38, 37..<39), "Walking kitten has no planted foot")
         }
     }
 
@@ -161,6 +164,8 @@ enum BeaconChecks {
         let initial = button.image!
         let layer = badge.layer!.sublayers!.first!
         let first = pixels()
+        precondition(layer.frame.size == CGSize(width: 24, height: 22))
+        precondition(layer.frame.midY == button.bounds.midY && button.bounds.contains(layer.frame))
         try await Task.sleep(for: .milliseconds(220))
         let second = pixels()
         precondition(button.image === initial && initial.isTemplate, "Pose change replaced the menu lettering")
@@ -300,7 +305,7 @@ enum BeaconChecks {
                             Text(face.rawValue)
                             ForEach(lamps.indices, id: \.self) { i in
                                 Image(nsImage: Beacon.paint(face, lamps[i]))
-                                    .frame(width: 52, height: 18)
+                                    .frame(width: 52, height: 22)
                             }
                         }
                     }
