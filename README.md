@@ -18,9 +18,9 @@
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-22252a?logo=apple&amp;logoColor=white">
 </p>
 <p align="center">
-  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.3/Orbit-0.8.3-arm64.dmg"><strong>下载 Orbit v0.8.3 · Apple 芯片</strong></a>
+  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.4/Orbit-0.8.4-arm64.dmg"><strong>下载 Orbit v0.8.4 · Apple 芯片</strong></a>
   · <a href="https://github.com/chenshanghu749-beep/orbit/releases/latest">最新版本</a>
-  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.3/SHA256SUMS.txt">SHA-256</a>
+  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.4/SHA256SUMS.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@
 
 适用于配备 **Apple 芯片** 的 Mac，需 **macOS 14 或更高版本**。应用界面以简体中文为主，菜单栏使用英文状态词。
 
-1. 下载 [Orbit-0.8.3-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.3/Orbit-0.8.3-arm64.dmg)。如需校验，将 [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.3/SHA256SUMS.txt) 放在同一目录，再在该目录运行 `shasum -a 256 -c SHA256SUMS.txt`。
+1. 下载 [Orbit-0.8.4-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.4/Orbit-0.8.4-arm64.dmg)。如需校验，将 [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.4/SHA256SUMS.txt) 放在同一目录，再在该目录运行 `shasum -a 256 -c SHA256SUMS.txt`。
 2. 退出正在运行的 Orbit 或 Agent Pulse Next。打开 DMG，将 **Orbit.app** 拖到 **Applications（应用程序）**。
 3. 从「应用程序」启动 Orbit，点击菜单栏中的 Orbit 图标。要查看套餐额度，请先在这台 Mac 上登录相应的 CLI。
 
@@ -51,9 +51,9 @@
 ## 使用 Orbit
 
 - **左键点菜单栏图标**，查看今日 Token、近 7 天趋势和剩余额度。将指针移到曲线上可查看每天的用量，最右侧是今天。
-- **点状态行**，查看「Agent 活动」中的 11 行状态、今日用量和可用额度。等待处理的会话优先显示。Cursor 和 Grok Build 共用一行，显示 Cursor 图标和 **Grok Build** 名称。
-- **右键点菜单栏图标**，打开「显示设置」。可以只看状态、只看额度轮播，或同时展示。轮播间隔可选 3、5、10、15 秒，切换提供商时宽度固定。
-- **切换额度时间**。默认「额度周期」显示 `7d 75%`。选择「重置时间」后，同一位置显示 `3d 75%`，表示还有 3 天重置。不到一天显示小时（如 `5h`），不到一小时显示分钟（如 `45m`），最后一分钟显示 `1m`。重置时间未知或已过期时显示 `—`。
+- **点状态行**，查看「Agent 活动」中的 11 行状态、今日 Token 和可用额度。等待处理的会话优先显示。关闭右上角「显示额度」可隐藏整列，菜单栏和主面板不受影响。点击 Token 数可查看精确值。
+- **右键点菜单栏图标**，打开「显示设置」。勾选状态图标、状态文字、提供商 Logo 和额度，顶部会同步预览组合。Logo 随额度显示。轮播间隔可选 3、5、10、15 秒，切换提供商时宽度固定。
+- **选择额度样式**。新安装默认显示单行百分比，优先使用 5 小时剩余额度，没有 5 小时窗口时显示周期最短的一项。升级时会保留原有布局，可选「仅百分比 · 优先 5h」启用新样式。「周期和百分比」与「重置时间和百分比」最多显示两个窗口，分别显示周期（如 `7d 75%`）和重置倒计时（如 `3d 75%`）。不足一天显示小时，不足一小时显示分钟，未知或已过期时显示 `—`。
 - **选择状态图标**，共 10 款，默认使用卫星。将鼠标悬停在任一图标上，依次预览 Run、Wait、Idle，每种状态展示 2 秒。点击后才会切换菜单栏图标。面板可跟随系统，或固定为浅色或深色。
 
 <p align="center">
@@ -79,7 +79,9 @@
   <img src="docs/assets/quota-time.png" width="460" alt="左侧显示额度周期，右侧显示距重置的时间，单行示例为 45m，双行示例为 59m 和 3d">
 </p>
 
-Codex、Antigravity 和 Grok Build 各占一行。百分比表示**剩余**额度。提供商同时返回 5 小时和每周限额时，面板并排显示两个时间窗。将指针移到时间窗上可查看重置时间。「可重置」是剩余手动重置次数，0 表示已用完，横线表示 CLI 未提供数据。
+Codex、Antigravity 和 Grok Build 各占一行。百分比表示**剩余**额度。提供商同时返回 5 小时和每周限额时，面板并排显示两个时间窗。点击时间窗可查看准确的重置时间。「可重置」是剩余手动重置次数，0 表示已用完，横线表示 CLI 未提供数据。
+
+**CodeAPI 余额**。进入「显示设置 → 额度与余额」，手动输入 Key，点「验证并保存」。验证通过后，主面板单独显示美元余额，每 5 分钟刷新一次，也可以手动刷新。「关联 Agent」默认勾选 Codex，可修改或取消关联。关联的 Agent 在活动页显示同一账户的余额，取消关联后恢复原来的套餐额度。
 
 **Grok Build** 行合并显示 Cursor 和 Grok Build 的活动及今日 Token，额度只显示一个来源。Orbit 优先自动联网查询 Cursor CLI 账户的套餐额度和今日用量。如果没有取得额度，且本机安装了 `grok`，Orbit 会改用 Grok CLI 查询额度。要使用 Cursor 账户，请在终端运行 `cursor-agent login`，再点主面板的刷新按钮。仅登录 Cursor 桌面版无法查询。
 
@@ -120,7 +122,11 @@ Codex、Antigravity 和 Grok Build 各占一行。百分比表示**剩余**额�
 
 ## 检查更新
 
-Orbit 默认在启动时及之后每六小时检查一次 [GitHub 正式版](https://github.com/chenshanghu749-beep/orbit/releases)。在「显示设置」中可关闭「自动检查更新」或手动点「检查更新」。有新版时，面板会显示发布页入口，由你决定何时下载安装。
+Orbit 默认在启动时及之后每六小时检查一次 [GitHub 正式版](https://github.com/chenshanghu749-beep/orbit/releases)。在「显示设置」中可关闭「自动检查更新」或手动点「检查更新」。后台检查只提示新版。点击「更新并重启」后，Orbit 会下载并校验安装包，替换当前应用并重新打开。下载期间可以取消，收起面板不影响下载。发布说明可单独查看。
+
+首次从旧版升级到带此功能的版本时，仍需手动安装一次。请将 Orbit 放入可写的应用程序目录后再运行。若缺少匹配的 Apple Silicon 安装包或校验信息，面板会提供手动更新入口。安装失败可以重试或手动下载。若新版启动后立即退出，重启助手会尝试恢复并打开旧版。
+
+安装前会核对 GitHub 提供的文件大小和 SHA-256、应用和小组件的标识及版本、系统兼容性和代码签名。当前构建使用临时签名，校验依赖该 GitHub 仓库，无法独立认证发布者身份。
 
 Orbit 使用 [latest release API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) 查询稳定版，版本标签格式为 `vX.Y.Z`，只接受同一仓库对应版本的 HTTPS 详情页。404 显示暂无公开版本，联网异常和本地比较结果分别提示。请求不带账户凭据、会话信息或本机路径。
 
@@ -164,6 +170,8 @@ Grok 两种数据格式的测试依据包括本机 CLI 帮助和公开的 [CLI �
 
 账户登录由各自的 CLI 处理。**从 v0.8.2 起，Cursor 用量查询改为自动执行，旧版开关设置不再生效。** 检测到 Cursor 或 Grok 的命令、数据目录或活动记录时，Orbit 会尝试从 macOS 钥匙串读取 Cursor CLI 的访问令牌，仅用于请求 `https://api2.cursor.sh` 的 `GetCurrentPeriodUsage` 和 `GetAggregatedUsageEvents`。Orbit 不保存令牌，不读取刷新令牌或解密桌面版登录数据。Cursor 接口变更可能影响读取。
 
+只有手动添加 CodeAPI Key 后，Orbit 才会向 `https://codeapi.nexita.net/v1/usage` 查询余额。Key 保存在本机登录钥匙串中。替换前先验证新 Key，验证失败时保留旧 Key。「移除 Key」会删除 Orbit 保存的这条凭据并解除关联。Key 和金额均不写入显示偏好或小组件快照。
+
 Orbit 将状态、图标、额度、用量历史、模型汇总和时间写入 `~/Library/Application Support/Agent Pulse Next/glance.json`。文件权限为 `0600`，只有当前用户可以读写。小组件扩展对该目录只有读取权限。快照不包含消息、工具参数、会话标题或登录凭据。
 
 Orbit 原名 Agent Pulse Next，沿用之前的应用标识、数据目录和小组件标识，以保留菜单栏位置、显示偏好和已添加的小组件。Orbit 是独立项目，无需安装 Agent Pulse。
@@ -177,7 +185,7 @@ Orbit 原名 Agent Pulse Next，沿用之前的应用标识、数据目录和小
 open "out/Orbit.app"
 ```
 
-运行 `./package.sh` 可重新构建并在 `out/release/` 生成 DMG 和 `SHA256SUMS.txt`。构建脚本对应用和扩展使用临时签名。
+运行 `./package.sh` 可重新构建并在 `out/release/` 生成 DMG 和 `SHA256SUMS.txt`。构建脚本对应用、重启助手和扩展使用临时签名。
 
 ```sh
 ./test.sh
@@ -185,6 +193,8 @@ codesign --verify --strict --deep "out/Orbit.app"
 ```
 
 默认测试使用合成数据和临时文件。10 款图标在 Run、Wait、Idle 三种状态下各检查 72 帧，共 2,160 帧。测试还覆盖三种尺寸的小组件。预览写入 `out/`。运行 `./test.sh --live` 可额外核验本机会话、额度 CLI 和 GitHub 版本检查。运行 `out/Orbit.app/Contents/MacOS/Orbit --inspect` 可一次性检查数据是否可读，不创建菜单栏图标或写入组件快照。
+
+使用 `./test.sh --dmg out/release/Orbit-X.Y.Z-arm64.dmg X.Y.Z` 可在临时目录验证安装包、替换和回滚。将 `X.Y.Z` 换成对应版本号。此测试不会启动或替换已安装的 Orbit。
 
 本机开发时可运行一次 `./build.sh --register-local-updates`，将本项目 `out/Orbit.app` 的路径登记到本机应用数据目录的 `local-build.txt`。后续普通构建沿用此位置。比较应用标识与三段版本号，版本相同时比较构建号。点击本机新版会在访达中显示对应文件。
 

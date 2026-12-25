@@ -3,10 +3,37 @@ import Foundation
 /// Read-only comparison of a registered local build and the project's public
 /// stable GitHub release. This type never opens, downloads or installs an app.
 struct ReleaseProbe: Sendable {
+    struct Asset: Sendable, Equatable {
+        let url: URL
+        let size: Int
+        let sha256: String
+
+        static func downloadURL(version: String) -> String {
+            "https://github.com/\(repository)/releases/download/v\(version)/Orbit-\(version)-arm64.dmg"
+        }
+
+        // Check again at the download boundary, even for a caller-created Asset.
+        var isValid: Bool {
+            let version = String(url.deletingLastPathComponent().lastPathComponent.dropFirst())
+            return url.baseURL == nil && Version(version) != nil &&
+                url.absoluteString == Self.downloadURL(version: version) &&
+                (1...64 * 1024 * 1024).contains(size) && sha256.utf8.count == 64 &&
+                sha256.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+        }
+    }
+
     struct Release: Sendable, Equatable {
         let version: String
         let build: Int?
         let url: URL
+        let asset: Asset?
+
+        init(version: String, build: Int?, url: URL, asset: Asset? = nil) {
+            self.version = version
+            self.build = build
+            self.url = url
+            self.asset = asset
+        }
     }
 
     struct Outcome: Sendable {
@@ -22,11 +49,11 @@ struct ReleaseProbe: Sendable {
     private static let repository = "chenshanghu749-beep/orbit"
     private static let userAgent = "Orbit"
     // Keep the bundle identifier stable across the Orbit rename.
-    private static let bundleID = "io.github.chenshanghu749beep.AgentPulseNext"
+    static let bundleID = "io.github.chenshanghu749beep.AgentPulseNext"
     private static let endpoint = URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!
     private static let byteLimit = 1024 * 1024
 
-    private struct Version: Comparable {
+    struct Version: Comparable {
         let major: Int
         let minor: Int
         let patch: Int
@@ -110,6 +137,27 @@ struct ReleaseProbe: Sendable {
         let draft, prerelease: Bool
     }
 
+    // Decode separately so a missing or malformed asset list never hides the
+    // validated release page. Only a single matching upload can be installed.
+    private struct GitHubAssets: Decodable {
+        struct Upload: Decodable {
+            let name: String
+            let browser_download_url, state, digest: String?
+            let size: Int?
+        }
+        let assets: [Upload]
+
+        func installer(version: String) -> Asset? {
+            let matches = assets.filter { $0.name == "Orbit-\(version)-arm64.dmg" }
+            guard matches.count == 1, let item = matches.first, item.state == "uploaded",
+                  let size = item.size, let digest = item.digest, digest.hasPrefix("sha256:"),
+                  item.browser_download_url == Asset.downloadURL(version: version),
+                  let url = URL(string: Asset.downloadURL(version: version)) else { return nil }
+            let asset = Asset(url: url, size: size, sha256: String(digest.dropFirst(7)).lowercased())
+            return asset.isValid ? asset : nil
+        }
+    }
+
     private static func remoteCandidate(fetch: Fetch) async -> (Remote, Candidate?) {
         var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3.5)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
@@ -123,7 +171,9 @@ struct ReleaseProbe: Sendable {
         guard let version = Version(name) else { return (.unavailable, nil) }
         let expected = "https://github.com/\(repository)/releases/tag/\(result.tag_name)"
         guard result.html_url == expected, let url = URL(string: expected) else { return (.unavailable, nil) }
-        return (.checked, Candidate(version: version, release: Release(version: name, build: nil, url: url)))
+        let uploads = try? JSONDecoder().decode(GitHubAssets.self, from: response.data)
+        let release = Release(version: name, build: nil, url: url, asset: uploads?.installer(version: name))
+        return (.checked, Candidate(version: version, release: release))
     }
 
     private static func requestRelease(_ request: URLRequest) async throws -> (status: Int, data: Data) {

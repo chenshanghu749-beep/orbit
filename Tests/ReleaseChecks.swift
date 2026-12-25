@@ -1,17 +1,132 @@
 import Foundation
+import os
 
 @main
 struct ReleaseChecks {
     private static let repo = "https://github.com/chenshanghu749-beep/orbit"
     private static let endpoint = "https://api.github.com/repos/chenshanghu749-beep/orbit/releases/latest"
     private static let identifier = "io.github.chenshanghu749beep.AgentPulseNext"
+    private static let dmg = "Orbit-1.2.3-arm64.dmg"
+    private static let download = "\(repo)/releases/download/v1.2.3/\(dmg)"
+    // SHA-256 of the three fixture bytes "abc".
+    private static let hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 
     private static func release(_ tag: String, page: String? = nil, draft: Bool = false,
-                                preview: Bool = false) throws -> Data {
-        try JSONSerialization.data(withJSONObject: [
+                                preview: Bool = false, assets: Any? = nil) throws -> Data {
+        var fields: [String:Any] = [
             "tag_name": tag, "html_url": page ?? "\(repo)/releases/tag/\(tag)",
             "draft": draft, "prerelease": preview
-        ])
+        ]
+        fields["assets"] = assets
+        return try JSONSerialization.data(withJSONObject: fields)
+    }
+
+    private static func assetChecks(in directory: URL) async throws {
+        let item: [String:Any] = ["name": dmg, "state": "uploaded", "size": 3,
+                                  "digest": "sha256:\(hash)", "browser_download_url": download]
+        let manifest = try release("v1.2.3", assets: [item, ["name": "SHA256SUMS.txt"]])
+        let asset = ReleaseProbe.Asset(url: URL(string: download)!, size: 3, sha256: hash)
+        let result = await check(manifest)
+        precondition(result.available?.asset == asset)
+        let local = directory.appending(path: "Same version/out/Orbit.app", directoryHint: .isDirectory)
+        try fixture(local, "1.2.3", "10")
+        let tie = await check(manifest, app: local)
+        precondition(tie.available == ReleaseProbe.Release(version: "1.2.3", build: 10, url: local))
+        let invalid: [[String:Any]] = [
+            ["name": "Orbit-1.2.2-arm64.dmg"], ["state": "open"], ["size": 0], ["size": -1],
+            ["size": 64 * 1024 * 1024 + 1], ["size": "3"], ["digest": NSNull()],
+            ["digest": "sha256:abc"], ["digest": "md5:\(hash)"], ["digest": "sha256:" + String(repeating: "x", count: 64)],
+            ["browser_download_url": "\(download)?other=1"],
+            ["browser_download_url": download.replacingOccurrences(of: "v1.2.3", with: "v1.2.4")],
+            ["browser_download_url": download.replacingOccurrences(of: "github.com", with: "github.com.example.com")]
+        ]
+        var badLists: [Any] = [[], [item, item], ["not": "an array"]]
+        for change in invalid { badLists.append([item.merging(change) { _, new in new }]) }
+        for list in badLists {
+            let result = await check(try release("v1.2.3", assets: list))
+            precondition(result.remote == .checked && result.available?.asset == nil)
+            precondition(result.available?.url.absoluteString == "\(repo)/releases/tag/v1.2.3")
+        }
+        let cdn = "release-assets.githubusercontent.com"
+        let path = "/github-production-release-asset/0123/abcd?token=test"
+        precondition(ReleaseDownload.isReleaseCDN(URL(string: "https://\(cdn)\(path)")!))
+        for host in ["http://\(cdn)", "https://user@\(cdn)", "https://\(cdn):444", "https://\(cdn).example.com",
+                     "https://github.com", "https://localhost"] {
+            precondition(!ReleaseDownload.isReleaseCDN(URL(string: host + path)!))
+        }
+        try await downloadChecks(asset, to: directory.appending(path: dmg))
+    }
+
+    // Every request is intercepted, including the simulated stalled transfer.
+    private final class Fixture: URLProtocol, @unchecked Sendable {
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func stopLoading() {}
+        override func startLoading() {
+            precondition(request.url?.absoluteString == download && request.value(forHTTPHeaderField: "Authorization") == nil)
+            let mode = request.value(forHTTPHeaderField: "X-Test")!
+            let response = HTTPURLResponse(url: request.url!, statusCode: Int(mode) ?? 200, httpVersion: nil,
+                                          headerFields: mode == "length" ? ["Content-Length": "7"] : nil)!
+            client!.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            if mode == "stall" {
+                client!.urlProtocol(self, didLoad: Data(repeating: 1, count: 65536))
+                return
+            }
+            let body = ["long": "abcd", "short": "ab", "wrong": "abd"][mode] ?? "abc"
+            client!.urlProtocol(self, didLoad: Data(body.utf8))
+            client!.urlProtocolDidFinishLoading(self)
+        }
+    }
+
+    private static func downloadChecks(_ asset: ReleaseProbe.Asset, to file: URL) async throws {
+        let updates = OSAllocatedUnfairLock(initialState: [Int]())
+        func download(_ mode: String, _ target: ReleaseProbe.Asset) async throws {
+            let config = URLSessionConfiguration.ephemeral
+            config.protocolClasses = [Fixture.self]
+            config.httpAdditionalHeaders = ["X-Test": mode]
+            try await ReleaseDownload.fetch(target, to: file, progress: { value in
+                updates.withLock { $0.append(value) }
+            }, configuration: config)
+        }
+        let fm = FileManager.default
+        let unexpected = ReleaseProbe.Asset(url: asset.url.appending(queryItems: [URLQueryItem(name: "other", value: "1")]),
+                                            size: asset.size, sha256: hash)
+        do {
+            try await download("ok", unexpected)
+            preconditionFailure("Accepted a URL outside the canonical release path")
+        } catch ReleaseDownload.Failure.invalidAsset {}
+        precondition(updates.withLock { $0.isEmpty } && !fm.fileExists(atPath: file.path))
+        for mode in ["302", "404", "length", "long", "short", "wrong"] {
+            do {
+                try await download(mode, asset)
+                preconditionFailure("Accepted \(mode) response")
+            } catch is ReleaseDownload.Failure {}
+            precondition(!fm.fileExists(atPath: file.path))
+        }
+        let stalled = ReleaseProbe.Asset(url: asset.url, size: 131072, sha256: hash)
+        let transfer = Task { try await download("stall", stalled) }
+        for _ in 0..<200 where !updates.withLock({ $0.contains(50) }) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        precondition(updates.withLock { $0.contains(50) && !$0.contains(100) })
+        let start = ContinuousClock.now
+        transfer.cancel()
+        do {
+            try await transfer.value
+            preconditionFailure("Cancellation did not interrupt a stalled transfer")
+        } catch is CancellationError {}
+        precondition(ContinuousClock.now - start < .seconds(2) && !fm.fileExists(atPath: file.path))
+        updates.withLock { $0.removeAll() }
+        try await download("ok", asset)
+        let done = updates.withLock { $0 }
+        precondition(done.first == 0 && done.last == 100 && done == done.sorted())
+        precondition(fm.contents(atPath: file.path) == Data("abc".utf8))
+        do {
+            try await download("wrong", asset)
+            preconditionFailure("Overwrote an existing file")
+        } catch let error as POSIXError { precondition(error.code == .EEXIST) }
+        precondition(fm.contents(atPath: file.path) == Data("abc".utf8))
+        try fm.removeItem(at: file)
     }
 
     private static func fixture(_ app: URL, _ version: String, _ build: String?, id: String = identifier) throws {
@@ -40,6 +155,8 @@ struct ReleaseChecks {
         let directory = fm.temporaryDirectory.appending(path: UUID().uuidString)
         let app = directory.appending(path: "Local Copy/out/Orbit.app", directoryHint: .isDirectory)
         defer { try? fm.removeItem(at: directory) }
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        try await assetChecks(in: directory)
         precondition(ReleaseProbe.registeredApp(path: app.path)?.path == app.path)
         precondition(ReleaseProbe.registeredApp(path: app.path + "\n")?.path == app.path)
         for path in ["out/Orbit.app", "/tmp/out/Agent Pulse Next.app", "/tmp/Orbit.app",
@@ -145,7 +262,15 @@ struct ReleaseChecks {
         if CommandLine.arguments.contains("--live") {
             let live = await ReleaseProbe.check(version: "0.0.0", build: 0, localApp: nil, online: true)
             switch live.remote {
-            case .checked: print("Public GitHub release verified")
+            case .checked:
+                guard let asset = live.available?.asset else { print("No verified installer"); exit(1) }
+                do {
+                    try await ReleaseDownload.fetch(asset, to: directory.appending(path: "live.dmg")) { _ in }
+                    print("Public GitHub release verified", asset.url.lastPathComponent, asset.size, asset.sha256)
+                } catch {
+                    print("Public download failed", error.localizedDescription)
+                    exit(1)
+                }
             case .unpublished: print("GitHub has no visible stable release (404)")
             case .unavailable, .disabled: print("GitHub release check unavailable"); exit(1)
             }

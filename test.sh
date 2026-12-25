@@ -1,10 +1,17 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
+if [[ "${1:-}" == "--dmg" && ( "$#" -ne 3 || ! -f "${2:-}" ) ]]; then
+    echo "Usage: ./test.sh --dmg path/to/Orbit-X.Y.Z-arm64.dmg X.Y.Z" >&2
+    exit 1
+fi
 mkdir -p out .build
 bin="$(mktemp -d "$PWD/.build/checks.XXXXXX")"
 flags=(-parse-as-library -target arm64-apple-macos14.0 -swift-version 6 -warnings-as-errors -j 4)
-swiftc "${flags[@]}" Readers/{ReaderHTTP,ReleaseProbe}.swift Tests/ReleaseChecks.swift -o "$bin/releases"
+swiftc "${flags[@]}" Readers/{ReaderHTTP,ReleaseProbe,ReleaseDownload}.swift Tests/ReleaseChecks.swift -o "$bin/releases"
+swiftc "${flags[@]}" Readers/{ReaderHTTP,CodeAPIBalance}.swift Tests/CodeAPIChecks.swift -o "$bin/codeapi"
+swiftc "${flags[@]}" Readers/{ReaderHTTP,ReleaseProbe,ReleaseDownload}.swift App/{UpdateSwap,OrbitUpdate}.swift Tests/UpdateChecks.swift -o "$bin/update"
+swiftc "${flags[@]}" App/UpdateSwap.swift Tooling/OrbitRelaunch.swift -o "$bin/OrbitRelaunch"
 swiftc "${flags[@]}" Shared/*.swift Readers/SessionMeter.swift Tests/MeterChecks.swift -o "$bin/meter"
 swiftc "${flags[@]}" Shared/*.swift Readers/AllowanceProbe.swift Tests/AllowanceChecks.swift -o "$bin/probe"
 swiftc "${flags[@]}" Shared/*.swift Readers/{AllowanceProbe,ReaderHTTP,CursorUsage,UsageHistory}.swift Tests/CursorUsageChecks.swift -o "$bin/cursor"
@@ -17,11 +24,13 @@ swiftc "${flags[@]}" Shared/*.swift Readers/ChatMeter.swift Tests/ChatMeterCheck
 swiftc "${flags[@]}" Shared/*.swift Readers/DatabaseMeter.swift Tests/DatabaseMeterChecks.swift -o "$bin/DatabaseMeter"
 swiftc "${flags[@]}" Shared/*.swift Readers/PiMeter.swift Tests/PiMeterChecks.swift -o "$bin/PiMeter"
 swiftc "${flags[@]}" Shared/*.swift Readers/ToolActivity.swift Tests/ToolActivityChecks.swift -o "$bin/ToolActivity"
-swiftc "${flags[@]}" Shared/*.swift Readers/*.swift App/{AnimatedIcon,Beacons,Options,Console,VersionCheck,Panel}.swift Tests/ShellChecks.swift -o "$bin/shell"
+swiftc "${flags[@]}" Shared/*.swift Readers/*.swift App/{AnimatedIcon,Beacons,Options,CompactItem,Console,Balance,BalanceSettings,VersionCheck,Panel,UpdateSwap,OrbitUpdate}.swift Tests/ShellChecks.swift -o "$bin/shell"
 swiftc "${flags[@]}" Shared/*.swift App/{AnimatedIcon,Beacons,Options}.swift Tests/BeaconChecks.swift -o "$bin/beacons"
 swiftc "${flags[@]}" Shared/*.swift App/{AnimatedIcon,Beacons,Options,CompactItem}.swift Tests/MenuChecks.swift -o "$bin/menu"
 swiftc "${flags[@]}" -DWIDGET_CHECKS -application-extension Shared/*.swift Widget/*.swift Tests/WidgetChecks.swift -o "$bin/widget"
 "$bin/releases"
+"$bin/codeapi"
+"$bin/update" "$@"
 "$bin/meter"
 TZ=America/Los_Angeles "$bin/meter"
 TZ=Asia/Kathmandu "$bin/meter"

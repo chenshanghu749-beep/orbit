@@ -41,35 +41,55 @@ enum CompactItem {
     private static let labelWidth = ["5h", "7d"].map { TextRun($0, size: singleSize).width }.max()!
     private static let valueWidth = max(TextRun("100%", size: singleSize, weight: .semibold).width,
                                         TextRun("≈100%", size: stackedSize, weight: .semibold).width)
-    private static let quotaWidth = logoSize + 3 + labelWidth + 3 + valueWidth
+    private static func quotaInset(_ options: Options) -> CGFloat {
+        // Leave room for the first glyph's antialiasing inside the rolling strip.
+        options.showLogo ? logoSize + 3 : 1
+    }
+
+    private static func quotaWidth(_ options: Options) -> CGFloat {
+        let label = options.quotaStyle == .percent ? 0 : labelWidth + 3
+        return quotaInset(options) + label + valueWidth
+    }
 
     static func image(badgeWidth: CGFloat, mode: ReadingMode, work: Workload, budget: Budget?,
                       showResetTime: Bool = false, now: Date = Date()) -> NSImage {
-        let leading = badgeWidth + 3
-        let endOfStatus = mode == .carousel ? badgeWidth : leading + stateWidth
-        let logoX = endOfStatus + separatorWidth
-        let width = mode == .activity ? endOfStatus + 1 : logoX + quotaWidth + 1
-        let showQuota = mode != .activity && budget?.limits.isEmpty == false
+        image(options: Options(mode: mode, resetTimeEnabled: showResetTime), work: work, budget: budget,
+              now: now, badgeWidth: badgeWidth)
+    }
+
+    static func image(options: Options, work: Workload, budget: Budget?, now: Date = Date(),
+                      badgeWidth: CGFloat? = nil) -> NSImage {
+        let badge = options.showBadge ? (badgeWidth ?? Beacon.width(options.face)) : 0
+        let leading = badge > 0 ? badge + 3 : 0
+        let endOfStatus = options.showStatus ? leading + stateWidth : badge
+        let quotaX = endOfStatus > 0 ? endOfStatus + separatorWidth : 0
+        let width = options.showQuota ? quotaX + quotaWidth(options) + 1 : endOfStatus + 1
+        let windows = options.showQuota ? budget?.menuLimits(options.quotaStyle) ?? [] : []
         return MenuImage.draw(width: width, template: true) { context in
-            if mode != .carousel || !showQuota {
+            if options.showStatus || (options.showQuota && windows.isEmpty) {
                 TextRun(work.englishText, size: statusSize).draw(in: context, x: leading, centerY: 9,
                                                                 maxWidth: stateWidth)
             }
-            guard showQuota, let budget else { return }
-            context.setFillColor(NSColor.black.cgColor)
-            context.fillEllipse(in: CGRect(x: logoX - separatorWidth / 2 - 1, y: 8, width: 2, height: 2))
-            let logo = ProviderLogo.menuImage(name: budget.source)
-            logo.draw(in: NSRect(x: logoX, y: (18 - logoSize) / 2, width: logoSize, height: logoSize))
-
-            let labelX = logoX + logoSize + 3
-            let valueX = labelX + labelWidth + 3
-            let stacked = budget.limits.count > 1
+            guard !windows.isEmpty, let budget else { return }
+            if quotaX > 0 {
+                context.setFillColor(NSColor.black.cgColor)
+                context.fillEllipse(in: CGRect(x: quotaX - separatorWidth / 2 - 1, y: 8, width: 2, height: 2))
+            }
+            if options.showLogo {
+                let logo = ProviderLogo.menuImage(name: budget.source)
+                logo.draw(in: NSRect(x: quotaX, y: (18 - logoSize) / 2, width: logoSize, height: logoSize))
+            }
+            let labelX = quotaX + quotaInset(options)
+            let valueX = labelX + (options.quotaStyle == .percent ? 0 : labelWidth + 3)
+            let stacked = windows.count > 1
             let size = stacked ? stackedSize : singleSize
             let marker = budget.sessionStamp == nil ? "" : "≈"
-            for (index, window) in budget.limits.prefix(2).enumerated() {
+            for (index, window) in windows.enumerated() {
                 let centerY: CGFloat = stacked ? (index == 0 ? 13.5 : 4.5) : 9
-                let label = showResetTime ? window.menuResetText(at: now) : window.label
-                TextRun(label, size: size).draw(in: context, x: labelX, centerY: centerY, maxWidth: labelWidth)
+                if options.quotaStyle != .percent {
+                    let label = options.showResetTime ? window.menuResetText(at: now) : window.label
+                    TextRun(label, size: size).draw(in: context, x: labelX, centerY: centerY, maxWidth: labelWidth)
+                }
                 let value = TextRun("\(marker)\(window.percent)%", size: size, weight: .semibold)
                 value.draw(in: context, x: valueX, centerY: centerY, maxWidth: valueWidth)
             }
@@ -82,23 +102,25 @@ enum CompactItem {
     struct Slide {
         private let current: NSImage
         let destination: NSImage
-        private let fixed: CGImage
+        private let fixed: CGImage?
         private let outgoing: CGImage
         private let incoming: CGImage
         private let split: CGFloat
 
-        init?(from current: NSImage?, to destination: NSImage, reduceMotion: Bool) {
-            guard !reduceMotion, let current, current.size == destination.size,
+        init?(from current: NSImage?, to destination: NSImage, reduceMotion: Bool,
+              options: Options = Options(resetTimeEnabled: false)) {
+            guard options.showQuota, !reduceMotion, let current, current.size == destination.size,
                   let old = (current.representations.first as? NSBitmapImageRep)?.cgImage,
                   let new = (destination.representations.first as? NSBitmapImageRep)?.cgImage else { return nil }
+            let quotaWidth = CompactItem.quotaWidth(options)
             let split = destination.size.width - quotaWidth - 1
             let prefix = CGRect(x: 0, y: 0, width: 2 * split, height: CGFloat(new.height))
             let strip = CGRect(x: 2 * split, y: 0, width: 2 * (quotaWidth + 1), height: CGFloat(new.height))
-            guard split > 0, let fixed = new.cropping(to: prefix),
+            guard split >= 0,
                   let outgoing = old.cropping(to: strip), let incoming = new.cropping(to: strip) else { return nil }
             self.current = current
             self.destination = destination
-            self.fixed = fixed
+            self.fixed = split == 0 ? nil : new.cropping(to: prefix)
             self.outgoing = outgoing
             self.incoming = incoming
             self.split = split
@@ -111,7 +133,9 @@ enum CompactItem {
             if offset >= size.height { return destination }
             return MenuImage.draw(width: size.width, template: true) { context in
                 let strip = CGRect(x: split, y: offset, width: size.width - split, height: size.height)
-                context.draw(fixed, in: CGRect(x: 0, y: 0, width: split, height: size.height))
+                if let fixed {
+                    context.draw(fixed, in: CGRect(x: 0, y: 0, width: split, height: size.height))
+                }
                 context.draw(outgoing, in: strip)
                 context.draw(incoming, in: strip.offsetBy(dx: 0, dy: -size.height))
             }

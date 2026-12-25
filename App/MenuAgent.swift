@@ -38,12 +38,18 @@ final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         panel.delegate = self
         host = NSHostingController(rootView: Panel(monitor: monitor))
         panel.contentViewController = host
-        binding = monitor.$editing.combineLatest(monitor.$listingAgents).sink { [weak self] _ in
-            // Both publishers fire before the value is committed. Size the settled page.
+        let hasBalance = monitor.$options.map { $0.codeAPIAgents != nil }.removeDuplicates()
+        let pages = monitor.$editing.combineLatest(monitor.$listingAgents, monitor.$configuringBalance, hasBalance)
+        binding = pages.sink { [weak self] _ in
+            // Published values fire before committing. Size the settled page.
             Task { @MainActor in
                 guard let self else { return }
                 if self.monitor.editing && self.monitor.listingAgents {
                     self.monitor.listingAgents = false
+                    return
+                }
+                if !self.monitor.editing && self.monitor.configuringBalance {
+                    self.monitor.configuringBalance = false
                     return
                 }
                 self.sizePanel()
@@ -60,6 +66,15 @@ final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         )
         configure()
         monitor.start()
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let cleanup = monitor.cancelUpdateForQuit() else { return .terminateNow }
+        Task {
+            await cleanup.value
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -83,10 +98,10 @@ final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         cancelSlide()
         let options = monitor.options
         // Keep the current provider when switching between period and reset time.
-        if options.mode == .activity { page = 0 }
+        if !options.showQuota { page = 0 }
         syncAppearance()
         render()
-        if options.mode != .activity {
+        if options.showQuota {
             carousel = Task { [weak self] in
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .seconds(options.seconds)) } catch { return }
@@ -154,22 +169,25 @@ final class MenuAgent: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let options = monitor.options
         let work = monitor.data.work
         let rows = available
-        let budget = options.mode == .activity || rows.isEmpty ? nil : rows[page % rows.count]
+        let budget = !options.showQuota || rows.isEmpty ? nil : rows[page % rows.count]
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        // Use the same instant for the menu item, tooltip and accessibility label.
+        // Use the same instant for the menu item and accessibility label.
         let now = Date()
-        let target = CompactItem.image(badgeWidth: Beacon.width(options.face), mode: options.mode,
-                                       work: work, budget: budget, showResetTime: options.showResetTime, now: now)
-        if advance, let slide = CompactItem.Slide(from: button.image, to: target, reduceMotion: reduceMotion) {
+        let target = CompactItem.image(options: options, work: work, budget: budget, now: now)
+        if advance, let slide = CompactItem.Slide(from: button.image, to: target,
+                                                   reduceMotion: reduceMotion, options: options) {
             animate(slide, on: button)
         } else {
             button.image = target
         }
-        badge.show(options.face, work.lamp, moving: !reduceMotion, sampled: work.sampled)
-        let quota = budget?.shortText(resetTimesAt: options.showResetTime ? now : nil)
-        let summary = [work.sources + " " + work.englishText, quota].compactMap { $0 }.joined(separator: "\n")
-        button.toolTip = "Orbit · " + summary + "\n左键查看用量，右键调整显示"
-        button.setAccessibilityLabel("Orbit \(summary)")
+        badge.isHidden = !options.showBadge
+        badge.show(options.face, work.lamp, moving: options.showBadge && !reduceMotion, sampled: work.sampled)
+        // VoiceOver can still identify the agent, state and provider without a hover tooltip.
+        var spoken = options
+        spoken.showStatus = true
+        spoken.showLogo = true
+        let summary = spoken.menuCaption(work: work, budget: budget, now: now)
+        button.setAccessibilityLabel("Orbit \(work.sources) \(summary)")
     }
 
     @objc private func showPanel(_ sender: NSStatusBarButton) {

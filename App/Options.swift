@@ -4,15 +4,22 @@ enum ReadingMode: String, CaseIterable, Codable {
     case activity = "状态文案"
     case carousel = "额度轮播"
     case both = "同时展示"
+    case badge = "仅图标"
 
     func caption(state: String, allowance: String?) -> String {
         guard let allowance else { return state }
         switch self {
-        case .activity: return state
+        case .activity, .badge: return state
         case .carousel: return allowance
         case .both: return "\(state)  ·  \(allowance)"
         }
     }
+}
+
+enum QuotaStyle: String, CaseIterable {
+    case percent = "仅百分比"
+    case period = "额度周期"
+    case countdown = "重置时间"
 }
 
 enum Face: String, Codable, CaseIterable {
@@ -41,19 +48,90 @@ enum Tone: String, Codable, CaseIterable {
 }
 
 struct Options: Codable, Equatable {
-    var face = Face.satellite
-    var mode = ReadingMode.both
-    var seconds = 5
-    var tone = Tone.device
+    var face: Face
+    var mode: ReadingMode
+    var seconds: Int
+    var tone: Tone
     var checkUpdates: Bool?
+    var resetTimeEnabled: Bool?
+    var agentQuotaEnabled: Bool?
+    var codeAPIAgents: Set<String>?
+    private var badgeEnabled: Bool?
+    private var logoEnabled: Bool?
+    private var percentOnly: Bool?
+
+    init(face: Face = .satellite, mode: ReadingMode = .both, seconds: Int = 5, tone: Tone = .device,
+         checkUpdates: Bool? = nil, resetTimeEnabled: Bool? = nil) {
+        self.face = face
+        self.mode = mode
+        self.seconds = seconds
+        self.tone = tone
+        self.checkUpdates = checkUpdates
+        self.resetTimeEnabled = resetTimeEnabled
+        // Existing JSON has no percentOnly key and keeps its period/countdown layout.
+        if resetTimeEnabled == nil { percentOnly = true }
+    }
+
     var automaticUpdates: Bool {
         get { checkUpdates ?? true }
         set { checkUpdates = newValue }
     }
-    var resetTimeEnabled: Bool?
+    var showAgentQuota: Bool {
+        get { agentQuotaEnabled ?? true }
+        set { agentQuotaEnabled = newValue }
+    }
+
+    // A provider logo identifies a quota and cannot be the only menu content.
+    var canHideBadge: Bool { showStatus || showQuota }
+    var canHideStatus: Bool { showBadge || showQuota }
+    var canHideQuota: Bool { showBadge || showStatus }
+    var showBadge: Bool {
+        get { mode == .badge || badgeEnabled != false }
+        set { if newValue || canHideBadge { badgeEnabled = newValue } }
+    }
+    var showStatus: Bool {
+        get { mode == .activity || mode == .both }
+        set {
+            guard newValue || canHideStatus else { return }
+            mode = showQuota ? (newValue ? .both : .carousel) : (newValue ? .activity : .badge)
+        }
+    }
+    var showQuota: Bool {
+        get { mode == .carousel || mode == .both }
+        set {
+            guard newValue || canHideQuota else { return }
+            mode = showStatus ? (newValue ? .both : .activity) : (newValue ? .carousel : .badge)
+        }
+    }
+    var showLogo: Bool {
+        get { showQuota && logoEnabled != false }
+        set { if showQuota { logoEnabled = newValue } }
+    }
+    var quotaStyle: QuotaStyle {
+        get {
+            if resetTimeEnabled == true { return .countdown }
+            return percentOnly == true ? .percent : .period
+        }
+        set {
+            percentOnly = newValue == .percent ? true : nil
+            resetTimeEnabled = newValue == .countdown
+        }
+    }
     var showResetTime: Bool {
-        get { resetTimeEnabled ?? false }
-        set { resetTimeEnabled = newValue }
+        get { quotaStyle == .countdown }
+        set { quotaStyle = newValue ? .countdown : .period }
+    }
+
+    func menuCaption(work: Workload, budget: Budget?, now: Date) -> String {
+        guard showQuota, let budget, let window = budget.menuLimits(quotaStyle).first else { return work.text }
+        let quota: String?
+        if quotaStyle == .percent {
+            let name = showLogo ? budget.source + "  " : ""
+            quota = name + (budget.sessionStamp == nil ? "" : "≈") + "\(window.percent)%"
+        } else {
+            quota = budget.shortText(resetTimesAt: showResetTime ? now : nil, showSource: showLogo)
+        }
+        return mode.caption(state: work.text, allowance: quota)
     }
     static let periods = [3, 5, 10, 15]
     static let key = "next.preferences.1"
@@ -250,9 +328,17 @@ extension Allowance {
 }
 
 extension Budget {
+    func menuLimits(_ style: QuotaStyle) -> [Allowance] {
+        guard style == .percent else { return Array(limits.prefix(2)) }
+        // Single-line percentages use the five-hour pool even when the API
+        // lists a shorter or longer window first.
+        let primary = limits.first { $0.minutes == 300 } ?? limits.min { $0.minutes < $1.minutes }
+        return primary.map { [$0] } ?? []
+    }
+
     var shortText: String? { shortText(resetTimesAt: nil) }
 
-    func shortText(resetTimesAt now: Date?) -> String? {
+    func shortText(resetTimesAt now: Date?, showSource: Bool = true) -> String? {
         guard !limits.isEmpty else { return nil }
         let values = limits.map { window in
             let label = now.map { window.menuResetText(at: $0) } ?? window.label
@@ -260,6 +346,7 @@ extension Budget {
         }.joined(separator: "  ")
         let reset = credits.map(String.init) ?? "—"
         let marker = sessionStamp == nil ? "" : " 快照"
-        return "\(source)\(marker)  \(values)  ↻ \(reset)"
+        let prefix = showSource ? "\(source)\(marker)  " : (sessionStamp == nil ? "" : "≈")
+        return "\(prefix)\(values)  ↻ \(reset)"
     }
 }

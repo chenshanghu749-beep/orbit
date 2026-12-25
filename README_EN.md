@@ -18,9 +18,9 @@
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-22252a?logo=apple&amp;logoColor=white">
 </p>
 <p align="center">
-  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.3/Orbit-0.8.3-arm64.dmg"><strong>Download Orbit v0.8.3 · Apple silicon</strong></a>
+  <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.4/Orbit-0.8.4-arm64.dmg"><strong>Download Orbit v0.8.4 · Apple silicon</strong></a>
   · <a href="https://github.com/chenshanghu749-beep/orbit/releases/latest">Latest release</a>
-  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.3/SHA256SUMS.txt">SHA-256</a>
+  · <a href="https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.4/SHA256SUMS.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@
 
 Requires **macOS 14 or later** on a Mac with **Apple silicon**. The app uses Simplified Chinese, with English status labels in the menu bar.
 
-1. Download [Orbit-0.8.3-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.3/Orbit-0.8.3-arm64.dmg). To check the download, save [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.3/SHA256SUMS.txt) beside the DMG and run `shasum -a 256 -c SHA256SUMS.txt` in that folder.
+1. Download [Orbit-0.8.4-arm64.dmg](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.4/Orbit-0.8.4-arm64.dmg). To check the download, save [SHA256SUMS.txt](https://github.com/chenshanghu749-beep/orbit/releases/download/v0.8.4/SHA256SUMS.txt) beside the DMG and run `shasum -a 256 -c SHA256SUMS.txt` in that folder.
 2. Quit Orbit or Agent Pulse Next if it’s running. Open the DMG and drag **Orbit.app** to **Applications**.
 3. Launch Orbit from Applications. Click the Orbit icon in the menu bar. For plan quotas, sign in to the relevant CLI on this Mac.
 
@@ -51,9 +51,9 @@ Requires **macOS 14 or later** on a Mac with **Apple silicon**. The app uses Sim
 ## Using Orbit
 
 - **Click the menu bar icon** to see today’s token count and the last seven days of usage. Hover over the chart to read a daily total. The rightmost point is today.
-- **Click the status row** to open **Agent 活动** (Agent activity). Its 11 rows show status, daily tokens, and available quotas, with waiting sessions first. Cursor and Grok Build share one row with the Cursor icon and the **Grok Build** name.
-- **Right-click the icon** to open **显示设置** (Display settings). Under **菜单栏内容**, choose status text (**状态文案**), rotating quotas (**额度轮播**), or both (**同时展示**). Providers rotate every 3, 5, 10, or 15 seconds without changing the item’s width.
-- **Choose the time label** next to the percentage. **额度周期** (default) shows the quota period, such as `7d 75%`. **重置时间** shows the time until reset in the same space, such as `3d 75%`. Orbit shows hours (e.g. `5h`) under a day and minutes (e.g. `45m`) under an hour. The last minute shows `1m`. A dash means the reset time is missing or has passed.
+- **Click the status row** to open **Agent 活动** (Agent activity). Its 11 rows show status, daily tokens, and available quotas, with waiting sessions first. Turn off **显示额度** to hide the quota column on this page. Click a token count for its exact value.
+- **Right-click the menu bar icon** to open **显示设置** (Display settings). Choose the status icon, state text, provider logo, and quota. The preview updates as you choose. The logo accompanies the quota. Providers rotate every 3, 5, 10, or 15 seconds without changing the item’s width.
+- **Choose the quota format.** New installations show a single remaining percentage, preferring the five-hour window and otherwise using the shortest one. Upgrades preserve your existing layout. Select **仅百分比 · 优先 5h** to switch. **周期和百分比** shows up to two periods (such as `7d 75%`). **重置时间和百分比** shows the time until reset (such as `3d 75%`), using hours below one day, minutes below one hour, and `—` for missing or expired times.
 - **Choose one of 10 icons** under **状态图标**. The default is **卫星** (Satellite). Hover over an icon to preview Run, Wait, and Idle for two seconds each. Click to change the menu bar icon. Under **面板外观**, choose the system appearance, light mode, or dark mode.
 
 <p align="center">
@@ -79,7 +79,9 @@ If you used Ring (圆环), Orbit (轨道), or Pulse (脉冲) in v0.8.2, the upgr
   <img src="docs/assets/quota-time.png" width="460" alt="Quota periods on the left. Reset times on the right show 45m for a single quota and 59m and 3d for two quotas.">
 </p>
 
-Install and sign in to the relevant CLI on this Mac. Under **剩余额度**, each row shows a provider’s **remaining** quota, with five-hour and weekly limits side by side when available. Hover over a window for the exact reset time. **可重置** shows the number of manual resets left. A zero means you’ve used them all. A dash means the CLI didn’t report a value.
+Install and sign in to the relevant CLI on this Mac. Under **剩余额度**, each row shows a provider’s **remaining** quota, with five-hour and weekly limits side by side when available. Click a window for the exact reset time. **可重置** shows the number of manual resets left. A zero means you’ve used them all. A dash means the CLI didn’t report a value.
+
+**CodeAPI balance.** In **显示设置 → 额度与余额**, enter your CodeAPI key and click **验证并保存**. After verification, the main panel shows the USD balance separately. Orbit refreshes it every five minutes and on demand. **关联 Agent** initially links Codex. Linked agents show the shared account balance in the activity list. Unlink an agent to restore its regular quota display.
 
 The **Grok Build** row combines activity and daily tokens from Cursor and Grok Build but displays only one quota. Orbit automatically queries the Cursor CLI account online for plan quota and daily usage. If no quota is available and `grok` is installed, Orbit checks the Grok CLI instead. To use your Cursor account, run `cursor-agent login` in Terminal and click refresh in the main panel. A desktop sign-in alone is insufficient.
 
@@ -120,7 +122,11 @@ Keep Orbit running to refresh the data. WidgetKit schedules updates. After two m
 
 ## Checking for updates
 
-Orbit checks [GitHub Releases](https://github.com/chenshanghu749-beep/orbit/releases) at launch and every six hours. In **显示设置**, turn off **自动检查更新** to disable scheduled checks, or click **检查更新** to check manually. Orbit links to the release notes and leaves installation to you.
+Orbit checks [GitHub Releases](https://github.com/chenshanghu749-beep/orbit/releases) at launch and every six hours. In **显示设置**, turn off **自动检查更新** to disable scheduled checks, or click **检查更新** to check manually. Background checks only notify you. Click **更新并重启** to download and verify the package, replace the current app, and reopen Orbit. You can cancel the download or close the panel and let it continue. Release notes open separately.
+
+Older versions need one manual upgrade to get this feature. Run Orbit from a writable Applications folder. If the Apple Silicon package or verification data is missing, Orbit offers a manual download. You can retry a failed update or download it manually. If the new app exits immediately, the helper tries to restore and reopen the previous version.
+
+Orbit checks GitHub's file size and SHA-256, the app and widget identifiers and versions, system compatibility, and code signatures. Current builds use ad hoc signatures. The checks rely on this GitHub repository and cannot independently authenticate the publisher.
 
 Orbit uses GitHub’s [latest release API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) and accepts stable tags in the form `vX.Y.Z` with a matching HTTPS release page in this repository. Requests exclude account credentials, session data, and local paths.
 
@@ -159,6 +165,8 @@ Days with no records inside the observed range count as zero. Dates outside that
 
 Each CLI handles sign-in. **Starting in v0.8.2, Orbit queries Cursor usage automatically, regardless of the previous switch setting.** When it detects a Cursor or Grok command, data directory, or activity record, Orbit attempts to read the Cursor CLI access token from macOS Keychain. It uses the token only for `GetCurrentPeriodUsage` and `GetAggregatedUsageEvents` at `https://api2.cursor.sh`. Orbit never saves the token, reads the refresh token, or decrypts the desktop login. Changes to Cursor’s endpoints may affect availability.
 
+Orbit queries `https://codeapi.nexita.net/v1/usage` only after you provide a CodeAPI key. The key stays in your local macOS login Keychain. Orbit verifies a replacement before saving it. **移除 Key** deletes Orbit’s key and clears the linked agents. Neither the key nor the balance is written to display preferences or widget snapshots.
+
 Orbit writes the widget snapshot to `~/Library/Application Support/Agent Pulse Next/glance.json` with owner-only permissions (`0600`). It contains the status, icon, quota windows, usage history, model totals, and timestamps. It excludes messages, tool arguments, session titles, and login credentials. The widget extension has read-only access to this directory.
 
 Orbit was previously called Agent Pulse Next. It keeps the original data directory and bundle identifiers so upgrades preserve menu bar placement, display preferences, and existing widgets.
@@ -172,7 +180,7 @@ Use a Mac with Apple silicon, macOS 14 or later, and Command Line Tools with Swi
 open "out/Orbit.app"
 ```
 
-Run `./package.sh` to rebuild and create a DMG and `SHA256SUMS.txt` in `out/release/`. The build uses ad hoc signatures for the app and widget.
+Run `./package.sh` to rebuild and create a DMG and `SHA256SUMS.txt` in `out/release/`. The build uses ad hoc signatures for the app, relaunch helper, and widget.
 
 ```sh
 ./test.sh
@@ -182,6 +190,8 @@ codesign --verify --strict --deep "out/Orbit.app"
 The default tests use synthetic data and temporary files. They check 72 frames per icon in each of three states (Run, Wait, and Idle), for a total of 2,160 frames across 10 icons. They also cover all three widget sizes and write menu bar, panel, and widget previews to `out/`.
 
 For optional checks against local sessions, installed CLIs, and GitHub, run `./test.sh --live`. To report data availability once without opening a menu item or writing a widget snapshot, run `out/Orbit.app/Contents/MacOS/Orbit --inspect`.
+
+Run `./test.sh --dmg out/release/Orbit-X.Y.Z-arm64.dmg X.Y.Z` with the actual version to test package validation, replacement, and rollback in a temporary directory. This test leaves the installed app untouched.
 
 To monitor local builds, run `./build.sh --register-local-updates` once. It records the path to `out/Orbit.app` in `local-build.txt` in the app’s data directory. Orbit compares the bundle identifier, version, and build number. Clicking an update for a local build reveals it in Finder.
 

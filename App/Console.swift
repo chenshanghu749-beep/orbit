@@ -17,8 +17,9 @@ final class Console: ObservableObject {
     @Published private(set) var refreshing = false
     @Published private(set) var versionCheck = VersionCheck()
     private var versionTimer: Task<Void, Never>?
-    private var checkingVersion: Task<Void, Never>?
+    private var versionTask: Task<Void, Never>?
     @Published var editing = false
+    @Published var configuringBalance = false
     @Published var listingAgents = false
     @Published var panelVisible = false
     @Published private(set) var writeFailed = false
@@ -39,6 +40,9 @@ final class Console: ObservableObject {
     private var polling: Task<Void, Never>?
     private var request: Task<Void, Never>?
     private var grokRequest: Task<Void, Never>?
+    let balanceService: BalanceService
+    @Published var balance = BalanceState()
+    var balanceTask: Task<Void, Never>?
     private var grokAfter = Date.distantPast
     private var cursorUsage: CursorUsage?
     private var sent: DeskReport?
@@ -46,8 +50,10 @@ final class Console: ObservableObject {
     private var pendingReload: Task<Void, Never>?
     private var forceModelReload = false
 
-    init(preferences: UserDefaults? = .standard, initial: Rollup = Rollup()) {
+    init(preferences: UserDefaults? = .standard, initial: Rollup = Rollup(),
+         balanceService: BalanceService = BalanceService()) {
         self.preferences = preferences
+        self.balanceService = balanceService
         options = preferences.map(Options.load) ?? Options()
         data = initial
         let root = ProcessInfo.processInfo.environment["CODEX_HOME"].flatMap {
@@ -58,10 +64,10 @@ final class Console: ObservableObject {
 
     var rows: [Budget] { data.rows() }
     var captions: [String] {
-        let now = options.showResetTime ? Date() : nil
-        let values = rows.compactMap { $0.shortText(resetTimesAt: now) }
-        if options.mode == .activity || values.isEmpty { return [data.work.text] }
-        return values.map { options.mode.caption(state: data.work.text, allowance: $0) }
+        let now = Date()
+        let values = rows.filter { !$0.limits.isEmpty }
+        if !options.showQuota || values.isEmpty { return [data.work.text] }
+        return values.map { options.menuCaption(work: data.work, budget: $0, now: now) }
     }
 
     func start() {
@@ -103,22 +109,54 @@ final class Console: ObservableObject {
     }
 
     func checkVersion() {
-        guard checkingVersion == nil else { return }
+        guard versionTask == nil else { return }
         versionCheck.checking = true
-        checkingVersion = Task { [weak self] in
+        versionTask = Task { [weak self] in
             let result = await ReleaseProbe.check(version: VersionCheck.installed, build: VersionCheck.build,
                                                   localApp: VersionCheck.localBuild, online: true)
             guard !Task.isCancelled, let self else { return }
             versionCheck.apply(result, at: Date())
-            checkingVersion = nil
+            versionTask = nil
         }
+    }
+
+    func installUpdate(_ release: ReleaseProbe.Release) {
+        guard versionTask == nil, versionCheck.beginInstall(release) else { return }
+        versionTask = Task { [weak self] in
+            do {
+                try Task.checkCancellation()
+                try await OrbitUpdate.install(release) { [weak self] stage in
+                    guard self?.versionTask?.isCancelled == false else { return }
+                    self?.versionCheck.advance(to: stage)
+                }
+                NSApp.terminate(nil)
+            } catch {
+                guard let self else { return }
+                let cancelled = Task.isCancelled || error is CancellationError
+                versionCheck.endInstall(error: cancelled ? nil : error.localizedDescription)
+                versionTask = nil
+            }
+        }
+    }
+
+    func cancelUpdate() {
+        guard versionCheck.canCancel else { return }
+        versionTask?.cancel()
+    }
+
+    // A normal quit must allow the downloader and any active mount to clean up.
+    // After the exchange, the relaunch helper is waiting for us to exit.
+    func cancelUpdateForQuit() -> Task<Void, Never>? {
+        guard let stage = versionCheck.stage, stage != .restarting, let versionTask else { return nil }
+        versionTask.cancel()
+        return versionTask
     }
 
     func stop() {
         versionTimer?.cancel()
         versionTimer = nil
-        checkingVersion?.cancel()
-        checkingVersion = nil
+        if versionCheck.stage != .restarting { versionTask?.cancel() }
+        versionTask = nil
         versionCheck.checking = false
         pendingReload?.cancel()
         pendingReload = nil
@@ -129,6 +167,9 @@ final class Console: ObservableObject {
         request?.cancel()
         grokRequest?.cancel()
         grokRequest = nil
+        balanceTask?.cancel()
+        balanceTask = nil
+        balance.operation = nil
         observer = nil
         polling = nil
     }
@@ -227,6 +268,7 @@ final class Console: ObservableObject {
     }
 
     func refresh(manual: Bool = true) {
+        updateBalance(.refresh, manual: manual)
         if grokRequest == nil, manual || Date() >= grokAfter, shouldQueryGrok() {
             grokRequest = Task { [weak self] in
                 await self?.readGrok()

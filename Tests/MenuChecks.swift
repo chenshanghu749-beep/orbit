@@ -35,6 +35,7 @@ struct MenuChecks {
         let weeklySnapshot = Budget(source: "Codex", tier: nil, limits: weekly.limits,
                                     credits: nil, activity: nil, sessionStamp: Date())
         let empty = Budget(source: "Codex", tier: nil, limits: [], credits: nil, activity: nil)
+        try checkCustomMenus(work: working, codex: codex, weekly: weekly, snapshot: snapshot)
         checkResetTime(work: working, codex: codex, weekly: weekly)
         checkWidths(states: states, budgets: [nil, empty, codex, ag, snapshot, hourly, weekly, weeklySnapshot])
         for show in [false, true] {
@@ -98,7 +99,77 @@ struct MenuChecks {
             let image = CompactItem.image(badgeWidth: icon.size.width, mode: mode, work: work, budget: budget)
             return (icon, image)
         }, named: "MenuBar")
-        print("PASS  reset countdown, stable menu widths, fixed columns, sliding quota, reduced motion and light/dark previews")
+        print("PASS  custom menu combinations, five-hour priority, reset countdown, stable widths, sliding quota and light/dark previews")
+    }
+
+    private static func checkCustomMenus(work: Workload, codex: Budget, weekly: Budget, snapshot: Budget) throws {
+        let old = Data(#"{"face":"火箭","mode":"同时展示","seconds":5,"tone":"跟随系统"}"#.utf8)
+        var legacy = try JSONDecoder().decode(Options.self, from: old)
+        precondition(legacy.quotaStyle == .period && legacy.showBadge && legacy.showLogo)
+        legacy.showResetTime = true
+        precondition(legacy.quotaStyle == .countdown && legacy.showStatus && legacy.showQuota)
+
+        let compact = Options()
+        precondition(compact.quotaStyle == .percent && compact.showBadge && compact.showStatus && compact.showLogo)
+        let hour = Allowance(minutes: 60, percent: 44, renews: nil)
+        let mixed = Budget(source: codex.source, tier: nil, limits: [codex.limits[1], hour, codex.limits[0]],
+                           credits: nil, activity: nil)
+        let fallback = Budget(source: codex.source, tier: nil, limits: [codex.limits[1], hour], credits: nil, activity: nil)
+        precondition(mixed.menuLimits(.percent) == [codex.limits[0]])
+        precondition(fallback.menuLimits(.percent) == [hour] && weekly.menuLimits(.percent) == weekly.limits)
+        precondition(compact.menuCaption(work: work, budget: mixed, now: now) == work.text + "  ·  Codex  82%")
+        precondition(compact.menuCaption(work: work, budget: snapshot, now: now).hasSuffix("≈100%"))
+        precondition(compact.menuCaption(work: work, budget: nil, now: now) == work.text)
+
+        var examples = [(NSImage?, NSImage)]()
+        for mask in (1...7).reversed() {
+            let badge = mask & 1 != 0, status = mask & 2 != 0, quota = mask & 4 != 0
+            for logo in quota ? [true, false] : [false] {
+                var options = Options()
+                options.showBadge = badge
+                options.showStatus = status
+                options.showQuota = quota
+                options.showLogo = logo
+                precondition(options.showBadge == badge && options.showStatus == status)
+                precondition(options.showQuota == quota && options.showLogo == logo)
+                if !options.canHideBadge { options.showBadge = false; precondition(options.showBadge) }
+                if !options.canHideStatus { options.showStatus = false; precondition(options.showStatus) }
+                if !options.canHideQuota { options.showQuota = false; precondition(options.showQuota) }
+                for style in QuotaStyle.allCases {
+                    options.quotaStyle = style
+                    let saved = try JSONEncoder().encode(options)
+                    let restored = try JSONDecoder().decode(Options.self, from: saved)
+                    precondition(restored == options && restored.quotaStyle == style)
+                    func image(_ budget: Budget?) -> NSImage {
+                        CompactItem.image(options: options, work: work, budget: budget, now: now)
+                    }
+                    let first = image(mixed), next = image(weekly)
+                    precondition(first.size == image(nil).size && first.size == next.size)
+                    let icon = badge ? Beacon.paint(options.face, work.lamp) : nil
+                    let pixels = first.representations[0] as! NSBitmapImageRep
+                    precondition(first.isTemplate && (icon?.size.width ?? 0) <= first.size.width)
+                    let hasContent = (0..<pixels.pixelsWide).contains { x in
+                        (0..<pixels.pixelsHigh).contains { y in pixels.colorAt(x: x, y: y)!.alphaComponent > 0 }
+                    }
+                    precondition(hasContent == (status || quota) && (hasContent || icon != nil))
+                    if style == .percent || (badge && status && quota && logo) {
+                        examples.append((icon, image(codex)))
+                    }
+                    guard quota else { continue }
+                    let slide = CompactItem.Slide(from: first, to: next, reduceMotion: false, options: options)!
+                    let original = first.representations[0] as! NSBitmapImageRep
+                    let destination = next.representations[0] as! NSBitmapImageRep
+                    var onlyQuota = options
+                    onlyQuota.showStatus = false
+                    onlyQuota.showBadge = false
+                    let strip = CompactItem.image(options: onlyQuota, work: work, budget: mixed, now: now)
+                    checkFrame(slide.frame(at: 0.5), top: original, bottom: destination,
+                               fixedPixels: Int(first.size.width - strip.size.width) * 2,
+                               offset: original.pixelsHigh / 2)
+                }
+            }
+        }
+        try preview(examples, named: "MenuChoices")
     }
 
     private static func checkResetTime(work: Workload, codex: Budget, weekly: Budget) {
@@ -227,7 +298,7 @@ struct MenuChecks {
     }
 
     private static func checkSlides(work: Workload, from: Budget, to: Budget, showResetTime: Bool) throws {
-        var samples: [(NSImage, NSImage)] = []
+        var samples: [(NSImage?, NSImage)] = []
         for face in Face.allCases {
             let icon = Beacon.paint(face, work.lamp)
             let width = icon.size.width
@@ -243,20 +314,10 @@ struct MenuChecks {
                 let top = old.representations[0] as! NSBitmapImageRep
                 let bottom = new.representations[0] as! NSBitmapImageRep
                 let fixedPixels = Int((mode == .both ? status.size.width - 1 : width) + 10) * 2
-                let rollingPixels = top.pixelsWide - fixedPixels
                 for offset in 0...top.pixelsHigh {
                     let frame = slide.frame(at: CGFloat(offset) / CGFloat(top.pixelsHigh))
                     precondition(frame.isTemplate && frame.size == old.size)
-                    let raster = frame.representations[0] as! NSBitmapImageRep
-                    for row in 0..<top.pixelsHigh {
-                        let actual = raster.bitmapData! + row * raster.bytesPerRow
-                        let original = top.bitmapData! + row * top.bytesPerRow
-                        precondition(memcmp(actual, original, fixedPixels * 4) == 0, "Static column moved")
-                        let source = row + offset < top.pixelsHigh ? top : bottom
-                        let expected = source.bitmapData! + ((row + offset) % top.pixelsHigh) * source.bytesPerRow
-                        precondition(memcmp(actual + fixedPixels * 4, expected + fixedPixels * 4,
-                                            rollingPixels * 4) == 0, "Incorrect vertical displacement")
-                    }
+                    checkFrame(frame, top: top, bottom: bottom, fixedPixels: fixedPixels, offset: offset)
                     if face == .terminal && offset.isMultiple(of: top.pixelsHigh / 4) {
                         samples.append((icon, frame))
                     }
@@ -266,7 +327,23 @@ struct MenuChecks {
         try preview(samples, named: showResetTime ? "MenuSlideReset" : "MenuSlide")
     }
 
-    private static func preview(_ checks: [(NSImage, NSImage)], named name: String) throws {
+    private static func checkFrame(_ frame: NSImage, top: NSBitmapImageRep, bottom: NSBitmapImageRep,
+                                   fixedPixels: Int, offset: Int) {
+        let raster = frame.representations[0] as! NSBitmapImageRep
+        let rollingPixels = top.pixelsWide - fixedPixels
+        precondition(fixedPixels >= 0 && rollingPixels > 0)
+        for row in 0..<top.pixelsHigh {
+            let actual = raster.bitmapData! + row * raster.bytesPerRow
+            let original = top.bitmapData! + row * top.bytesPerRow
+            precondition(memcmp(actual, original, fixedPixels * 4) == 0, "Static column moved")
+            let source = row + offset < top.pixelsHigh ? top : bottom
+            let expected = source.bitmapData! + ((row + offset) % top.pixelsHigh) * source.bytesPerRow
+            precondition(memcmp(actual + fixedPixels * 4, expected + fixedPixels * 4,
+                                rollingPixels * 4) == 0, "Incorrect vertical displacement")
+        }
+    }
+
+    private static func preview(_ checks: [(NSImage?, NSImage)], named name: String) throws {
         let rect = NSRect(x: 0, y: 0, width: 408, height: 30 * checks.count + 12)
         let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
         let root = NSView(frame: rect)
@@ -283,9 +360,11 @@ struct MenuChecks {
                 control.frame = NSRect(x: 6, y: Int(rect.height) - 33 - index * 30,
                                        width: Int(image.size.width) + 10, height: 24)
                 control.image = image
-                let badge = BadgeView(frame: control.bounds)
-                control.addSubview(badge)
-                badge.showStill(icon)
+                if let icon {
+                    let badge = BadgeView(frame: control.bounds)
+                    control.addSubview(badge)
+                    badge.showStill(icon)
+                }
                 group.addSubview(control)
                 precondition(control.hitTest(NSPoint(x: control.frame.minX + 1, y: control.frame.midY)) == control)
             }

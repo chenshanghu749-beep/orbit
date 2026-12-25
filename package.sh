@@ -13,7 +13,7 @@ for field in CFBundleShortVersionString CFBundleVersion; do
         exit 1
     fi
 done
-for binary in "$app/Contents/MacOS/Orbit" "$widget/Contents/MacOS/Glance"; do
+for binary in "$app/Contents/MacOS/Orbit" "$app/Contents/Helpers/OrbitRelaunch" "$widget/Contents/MacOS/Glance"; do
     lipo "$binary" -verify_arch arm64
 done
 

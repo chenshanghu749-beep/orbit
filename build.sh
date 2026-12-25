@@ -6,9 +6,10 @@ scratch="$(mktemp -d "$PWD/.build/pack.XXXXXX")"
 bundle="$scratch/Orbit.app"
 mac="$bundle/Contents"
 desk="$mac/PlugIns/Glance.appex"
-mkdir -p "$mac/MacOS" "$mac/Resources" "$desk/Contents/MacOS"
+mkdir -p "$mac/MacOS" "$mac/Resources" "$mac/Helpers" "$desk/Contents/MacOS"
 flags=(-swift-version 6 -target arm64-apple-macos14.0 -j 4 -parse-as-library -O -warnings-as-errors)
 swiftc "${flags[@]}" Shared/*.swift Readers/*.swift App/*.swift -o "$mac/MacOS/Orbit"
+swiftc "${flags[@]}" App/UpdateSwap.swift Tooling/OrbitRelaunch.swift -o "$mac/Helpers/OrbitRelaunch"
 swiftc "${flags[@]}" -application-extension -Xlinker -e -Xlinker _NSExtensionMain Shared/*.swift Widget/*.swift -o "$desk/Contents/MacOS/Glance"
 # A Swift main alone will register with PlugInKit but crash on widget discovery.
 if ! nm -u "$desk/Contents/MacOS/Glance" | grep -E '(^|[[:space:]])_NSExtensionMain$' >/dev/null; then
@@ -22,6 +23,7 @@ cp Project/Orbit.plist "$mac/Info.plist"
 cp Project/Glance.plist "$desk/Contents/Info.plist"
 plutil -lint "$mac/Info.plist" "$desk/Contents/Info.plist" Project/Glance.entitlements
 codesign -s - --force --entitlements Project/Glance.entitlements "$desk"
+codesign -s - --force "$mac/Helpers/OrbitRelaunch"
 codesign -s - --force "$bundle"
 codesign --verify --strict --deep "$bundle"
 dest="$PWD/out/Orbit.app"
